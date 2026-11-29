@@ -141,7 +141,7 @@ function presenterSet(req) {
   props.setProperty('ptcur_' + mid, tok);
   cput('note_' + mid + '_' + req.deviceId, { type: 'presenter', at: Date.now() }, 7200);
   const pc = req.contactId ? findContact(req.contactId, null) : null;
-  patchLive(mid, { presenter: { name: req.name, contactId: req.contactId || '', photo: pc ? pc.photo || '' : '', role: pc ? pc.role : '' } });
+  patchLive(mid, { presenter: { name: req.name, contactId: req.contactId || '', photo: pc ? thumbOf(pc) : '', role: pc ? pc.role : '' } });
   return {};
 }
 
@@ -293,7 +293,8 @@ function who(req) {
   return c ? { found: true, contact: pub(c) } : { found: false };
 }
 const maskEmail = e => e ? e.replace(/^(.)(.*)(@.*)$/, (m, a, b, d) => a + '*'.repeat(Math.min(6, b.length)) + d) : '';
-function pub(c) { return { id: c.id, name: c.name, role: c.role, team: c.team, regId: c.regId || '', photo: c.photo || '', email: maskEmail(c.email), emailAck: !!c.emailAck }; }
+const thumbOf = c => c.photo || ((String(c.photoSrc || '').match(/[-\w]{25,}/) || [])[0] ? 'https://lh3.googleusercontent.com/d/' + String(c.photoSrc).match(/[-\w]{25,}/)[0] + '=w240' : '');
+function pub(c) { return { id: c.id, name: c.name, role: c.role, team: c.team, regId: c.regId || '', photo: thumbOf(c), email: maskEmail(c.email), emailAck: !!c.emailAck }; }
 
 /* attendee profile: the member sets the mail ID used for all KNPL meetings */
 function profile(req) {

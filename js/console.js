@@ -231,7 +231,7 @@
       if (!list.length) return toast('No rows with a name and WhatsApp number were found.');
       if (!confirm(`Add or update ${list.length} people from "${f.name}"?${bad.length ? `\n${bad.length} rows without a valid number will be skipped.` : ''}`)) return;
       toast('Saving to the KNPL Sheet…', 8000); await saveContacts(list); renderPeople();
-      toast(`${list.length} people saved ✓${bad.length ? ` · ${bad.length} skipped` : ''}. Next: 🖼 Load photos, then 📧 Ask for mail IDs.`, 7000);
+      toast(`${list.length} people saved ✓${bad.length ? ` · ${bad.length} skipped` : ''}. Now making profile photos…`, 6000); $('pPhotos').click();
     } catch (err) { toast('Could not read the file: ' + err.message, 6000); }
   };
   $('pPhotos').onclick = async () => {
@@ -499,7 +499,7 @@
     if (n > lastHandsN) { try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = .05; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .15); } catch (e) {} }
     lastHandsN = n;
     $('handList').innerHTML = n ? hands.slice().sort((a, b) => a.at - b.at).map((h, i) => `<div class="hand ${h.state}">
-        <span class="h-n">${i + 1}</span>${av(S().contacts.find(c => c.name === h.name) || { name: h.name })}<div class="h-body"><b>${esc(h.name)}</b><small>${esc(h.role || '')}${h.team ? ' · ' + esc(h.team) : ''} · ${new Date(h.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</small>${h.q ? `<div class="h-q">“${esc(h.q)}”</div>` : ''}</div>
+        <span class="h-n">${i + 1}</span>${av(contact((remoteAtt.find(r => r.dev === h.dev) || {}).contactId) || S().contacts.find(c => c.name === h.name) || { name: h.name })}<div class="h-body"><b>${esc(h.name)}</b><small>${esc(h.role || '')}${h.team ? ' · ' + esc(h.team) : ''} · ${new Date(h.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</small>${h.q ? `<div class="h-q">“${esc(h.q)}”</div>` : ''}</div>
         <div class="h-act">${h.state === 'floor' ? '<span class="badge present">🎤 Speaking</span>' : `<button class="btn sm primary" data-floor="${esc(h.dev)}">🎤 Give floor</button>`}
         <button class="btn sm" data-mute="${esc(h.dev)}" title="Ask to mute">🔇</button><button class="btn sm" data-done="${esc(h.dev)}" title="Lower hand">✓</button>${h.q ? `<button class="btn sm" data-hq="${esc(h.q)}" title="Ask the rules assistant">💡</button>` : ''}</div></div>`).join('')
       : '<p class="muted small">No hands raised. Members tap ✋ on their phone.</p>';
@@ -607,7 +607,7 @@
         <div class="pbar-b"><i style="width:${pc}%"></i></div>
         <div class="qb-f small"><span>✔ ${esc(x.options[x.answer] || '')}</span>${wrongIdx >= 0 && (s.counts || [])[wrongIdx] ? `<span class="muted">Most chosen wrong: ${esc(x.options[wrongIdx])} (${s.counts[wrongIdx]})</span>` : ''}<span class="grow"></span><button class="btn sm" data-explain="${i}" data-wrong="${wrongIdx}">🔍 Explain</button></div>
         <div class="qb-ex" id="qex${i}">${x.ex ? exHtml(x.ex) : ''}</div></div>`; }).join('');
-    $('quizPeople').innerHTML = r.people.length ? r.people.map(p => `<div class="att-p"><span>${esc(p.name)}</span><b>${p.score}/${p.total}</b></div>`).join('') : 'No answers yet.';
+    $('quizPeople').innerHTML = r.people.length ? r.people.map(p => `<div class="att-p">${av(contact(p.contactId) || p, 'sm')}<span class="grow">${esc(p.name)}</span><b>${p.score}/${p.total}</b></div>`).join('') : 'No answers yet.';
   }
   const exHtml = ex => `<div class="ex-box"><div>${esc(ex.en)}</div>${ex.ml ? `<div class="ml">${esc(ex.ml)}</div>` : ''}<button class="btn sm primary" data-exshow>Show on screen</button></div>`;
   $('quizBars').onclick = async e => {
