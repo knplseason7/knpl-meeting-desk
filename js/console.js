@@ -252,10 +252,10 @@
   function template(m, type) {
     const head = [m.heading ? `*🏏 ${m.heading}*` : '*🏏 KNPL Meeting*', `*${m.title}*`];
     const when = `📅 ${fmtD(m.date)} · ⏰ ${fmtT(m.time)} (${m.dur || 60} min)`;
-    const meet = m.meet ? `🎥 Google Meet: ${m.meet}` : '🎥 Google Meet link will follow.';
+    const meet = ['🎥 Join only through your personal link below – no separate Meet link is shared.', '🎥 താഴെയുള്ള നിങ്ങളുടെ ലിങ്ക് വഴി മാത്രം ചേരുക – പ്രത്യേക Meet ലിങ്ക് അയക്കുന്നില്ല.'].join('\n');
     const sign = ['', 'With Regards,', 'Team KNPL'];
     if (type === 'invite') return [...head, m.subheading || '', '', 'Dear {name}, you are invited to this KNPL meeting.', 'പ്രിയ {name}, ഈ KNPL മീറ്റിംഗിലേക്ക് താങ്കളെ സ്നേഹപൂർവ്വം ക്ഷണിക്കുന്നു.', '', when, meet, '',
-      'Please join 5 minutes early.', 'ദയവായി 5 മിനിറ്റ് മുൻപേ ചേരുക.', 'At the start, tap your check-in link to mark attendance, raise your hand and vote.', 'തുടക്കത്തിൽ ഹാജർ രേഖപ്പെടുത്താനും കൈ ഉയർത്താനും വോട്ട് ചെയ്യാനും ചെക്ക്-ഇൻ ലിങ്ക് ടാപ്പ് ചെയ്യുക.', '✅ {link}', '',
+      'Please open your link 10 minutes early and check in with your meeting mail ID.', 'ദയവായി 10 മിനിറ്റ് മുൻപേ ലിങ്ക് തുറന്ന് മീറ്റിംഗ് മെയിൽ ഐഡിയോടെ ചെക്ക്-ഇൻ ചെയ്യുക.', 'When the moderator lets you in, the Join Google Meet button appears on the same page.', 'മോഡറേറ്റർ അനുവദിക്കുമ്പോൾ അതേ പേജിൽ Join Google Meet ബട്ടൺ വരും.', '✅ {link}', '',
       agendaTxt(m) ? '*Agenda / അജണ്ട*\n' + agendaTxt(m) : '', ...sign].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
     if (type === 'update') { const o = (m.timeHistory || []).slice(-1)[0];
       return [`*⏰ Timing update – ${m.title}*`, m.heading || '', '', 'Dear {name}, the KNPL meeting has been rescheduled.', 'പ്രിയ {name}, KNPL മീറ്റിംഗിന്റെ സമയം മാറ്റിയിരിക്കുന്നു.', '',
@@ -304,7 +304,7 @@
     if (sh.type === 'invite' || sh.type === 'update') { sh.m.invitees = [...new Set([...(sh.m.invitees || []), ...sh.sel])]; Store.save(); syncGuests(sh.m); }
   }
   /* calendar invites go to the members' confirmed meeting mail IDs */
-  const guestsOf = m => (m.invitees || []).map(contact).filter(c => c && c.email).map(c => c.email);
+  const guestsOf = m => []; // mail IDs are added to the Meet only when the moderator lets a person in
   let guestT;
   function syncGuests(m) {
     if (!m.eventId || !Store.conn.url) return; const g = guestsOf(m); if (!g.length) return;
@@ -515,6 +515,7 @@
     if (b.dataset.done) handSet(b.dataset.done, 'done');
     if (b.dataset.hq) { $('aiQ').value = b.dataset.hq; setTab('ask'); if (document.body.dataset.m) $('lcBottom').querySelector('[data-m=ask]').click(); ask($('aiQ'), $('aiOut'), true); }
   };
+  $('muteAll2').onclick = () => $('muteAll').click();
   $('muteAll').onclick = () => { pushLive({ muteAllAt: Date.now() }); toast('Everyone is asked to mute. In Meet: People → Mute all.', 4500); };
   $('handsClear').onclick = () => { if (confirm('Lower all hands?')) handSet('', 'clear'); };
 
@@ -624,7 +625,7 @@
   /* ---------- attendance ---------- */
   function attPeople() {
     const m = mt(cur), seen = new Set(), out = [];
-    remoteAtt.forEach(p => { if (seen.has(p.contactId)) return; seen.add(p.contactId); out.push(p); });
+    remoteAtt.filter(p => p.status === 'approved').forEach(p => { if (seen.has(p.contactId)) return; seen.add(p.contactId); out.push(p); });
     (m.present || []).forEach(id => { if (seen.has(id)) return; const c = contact(id); if (c) { seen.add(id); out.push({ contactId: id, name: c.name, role: c.role, team: c.team, manual: true }); } });
     return out;
   }
@@ -633,14 +634,35 @@
     const absent = (m.invitees || []).filter(id => !pres.has(id)).map(contact).filter(Boolean);
     return { present: ppl, absent };
   }
+  let lastWaitN = 0;
+  function renderWaiting() {
+    const wait = remoteAtt.filter(p => p.status === 'waiting'), den = remoteAtt.filter(p => p.status === 'denied');
+    ['waitN', 'waitNm'].forEach(id => { const el = $(id); if (el) { el.textContent = wait.length || ''; el.classList.toggle('ping', wait.length > lastWaitN); } });
+    if (wait.length > lastWaitN) { try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 660; g.gain.value = .05; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .2); } catch (e) {} }
+    lastWaitN = wait.length;
+    $('waitBox').innerHTML = PT ? '' : (wait.length ? `<div class="wait-h"><b>⏳ Waiting to join (${wait.length})</b><button class="btn sm primary" data-appall>✅ Let all in</button></div>` + wait.map(p => `<div class="wait-p">${av(contact(p.contactId) || p, 'sm')}<span class="grow"><b>${esc(p.name)}</b><small class="muted"> ${esc(p.role || '')}${p.team ? ' · ' + esc(p.team) : ''}<br>📧 ${esc(p.email || '')}</small></span><button class="btn sm primary" data-app="${esc(p.contactId)}">✅ Let in</button><button class="btn sm" data-deny="${esc(p.contactId)}" title="Do not admit">✕</button></div>`).join('') : '<p class="muted small wait-empty">⏳ No one waiting.</p>')
+      + (den.length ? `<details class="att-abs"><summary>Not admitted (${den.length})</summary>${den.map(p => `<div class="att-p muted"><span class="grow">${esc(p.name)}</span><button class="btn sm" data-app="${esc(p.contactId)}">Let in</button></div>`).join('')}</details>` : '');
+  }
+  async function approveIds(ids, status) {
+    if (!ids.length) return;
+    try { const o = await Store.call('approve', { meetingId: cur, ids, status: status || 'approved' }); remoteAtt = o.list || remoteAtt; renderAtt();
+      toast(status === 'denied' ? 'Not admitted.' : `✅ ${ids.length} let in${o.added ? ' – their mail IDs can enter Meet directly' : ''}.`, 4000); }
+    catch (e) { toast(e.message, 5000); }
+  }
+  $('waitBox').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.appall != null) approveIds(remoteAtt.filter(p => p.status === 'waiting').map(p => p.contactId));
+    if (b.dataset.app) approveIds([b.dataset.app]);
+    if (b.dataset.deny && confirm('Do not admit this person to the meeting?')) approveIds([b.dataset.deny], 'denied');
+  };
   function renderAtt() {
-    const m = cur && mt(cur); if (!m) return; const a = attendance(m);
+    const m = cur && mt(cur); if (!m) return; renderWaiting(); const a = attendance(m);
     $('attCount').textContent = a.present.length; $('attN').textContent = a.present.length || '';
     $('attSummary').innerHTML = (m.invitees || []).length ? `✅ ${a.present.length} present · ⏳ ${a.absent.length} of ${(m.invitees || []).length} invited not yet here` : 'No invite list – use 📲 Share to choose invitees, so absentees can be tracked.';
     $('attList').innerHTML = a.present.length ? a.present.map(p => `<div class="att-p">${av(contact(p.contactId) || p, 'sm')}<span class="grow"><b>${esc(p.name)}</b><small class="muted"> ${ICON[p.role] || ''} ${esc(p.role || '')}${p.team ? ' · ' + esc(p.team) : ''}${p.manual ? ' · marked' : ''}</small></span>
         ${p.dev ? `<span class="att-act">${PT ? '' : curPresenter && curPresenter.contactId === p.contactId ? '<span class="badge present">🎤 Presenter</span>' : `<button class="btn sm" data-apres="${esc(p.dev)}" data-cid="${esc(p.contactId)}" data-n="${esc(p.name)}" title="Make presenter">🎤 Presenter</button>`}<button class="btn sm" data-afloor="${esc(p.dev)}" title="Invite to speak">🎤</button><button class="btn sm" data-amute="${esc(p.dev)}" title="Ask to mute">🔇</button></span>` : ''}</div>`).join('')
       + (a.absent.length ? `<details class="att-abs"><summary>Not yet here (${a.absent.length})</summary>${a.absent.map(c => `<div class="att-p muted"><span>${esc(c.name)} <small>${esc(c.role)}</small></span><button class="btn sm" data-remind="${c.id}" title="Send reminder">🔔</button></div>`).join('')}</details>` : '')
-      : '<p class="muted small">No one has checked in yet. Send the check-in links (✅).</p>';
+      : '<p class="muted small">No one has been let in yet.</p>';
   }
   $('attList').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;

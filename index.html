@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/base.css?v=3">
-<link rel="stylesheet" href="css/knpl.css?v=10">
+<link rel="stylesheet" href="css/knpl.css?v=11">
 </head>
 <body class="console">
 
@@ -112,7 +112,7 @@
             <button data-tab="hands">✋ Hands <b class="tab-n" id="handsN"></b></button>
             <button data-tab="poll">📊 Poll</button>
             <button data-tab="quiz">🧠 Quiz</button>
-            <button data-tab="att">🧑‍🤝‍🧑 Present <b class="tab-n soft" id="attN"></b></button>
+            <button data-tab="att">🧑‍🤝‍🧑 Present <b class="tab-n" id="waitN"></b><b class="tab-n soft" id="attN"></b></button>
           </div>
 
           <!-- ASK -->
@@ -177,7 +177,8 @@
 
           <!-- ATTENDANCE -->
           <div class="card lc-panel tab-p" data-panel="att">
-            <div class="card-h"><h3>🧑‍🤝‍🧑 Present <span id="attCount" class="badge present">0</span></h3><button class="btn sm" id="attAdd">+ Mark present</button></div>
+            <div id="waitBox" class="wait-box"></div>
+            <div class="card-h"><h3>🧑‍🤝‍🧑 In the meeting <span id="attCount" class="badge present">0</span></h3><div class="row-gap"><button class="btn sm" id="muteAll2">🔇 Mute all</button><button class="btn sm" id="attAdd">+ Mark present</button></div></div>
             <div id="attSummary" class="small muted"></div>
             <div id="attList" class="att-list"></div>
           </div>
@@ -197,7 +198,7 @@
       <button data-m="hands"><i>✋</i>Hands<b class="tab-n" id="handsNm"></b></button>
       <button data-m="poll"><i>📊</i>Poll</button>
       <button data-m="quiz"><i>🧠</i>Quiz</button>
-      <button data-m="att"><i>🧑‍🤝‍🧑</i>Present</button>
+      <button data-m="att"><i>🧑‍🤝‍🧑</i>Present<b class="tab-n" id="waitNm"></b></button>
       <button data-m="scenes"><i>🖥</i>Screen</button>
     </nav>
   </section>
@@ -420,6 +421,6 @@
 <script src="js/config.js?v=3"></script>
 <script src="js/store.js?v=6"></script>
 <script src="js/docs.js?v=5"></script>
-<script src="js/console.js?v=7"></script>
+<script src="js/console.js?v=8"></script>
 </body>
 </html>

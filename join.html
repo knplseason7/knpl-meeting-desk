@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/base.css?v=3">
-<link rel="stylesheet" href="css/knpl.css?v=10">
+<link rel="stylesheet" href="css/knpl.css?v=11">
 </head>
 <body class="join">
 <header class="j-head">
@@ -44,15 +44,23 @@
       <label id="fTeamL">Team · ടീം<select id="fTeam"></select></label>
       <button class="btn gold big-btn" id="fGo">✅ Check in</button>
     </div>
+    <div id="jMailStep" class="hidden">
+      <div class="j-mailstep-h">📧 One more step · ഒരു ഘട്ടം കൂടി</div>
+      <p class="small">KNPL meetings are joined only with your registered meeting mail ID (the Gmail you use for Google Meet). Please add it to continue.<br><span class="ml">KNPL മീറ്റിംഗുകളിൽ രജിസ്റ്റർ ചെയ്ത മെയിൽ ഐഡി (Google Meet-ന് ഉപയോഗിക്കുന്ന Gmail) വഴി മാത്രമേ ചേരാൻ കഴിയൂ. തുടരാൻ അത് ചേർക്കുക.</span></p>
+      <label>Mail ID · മെയിൽ ഐഡി<input id="fEmail" type="email" inputmode="email" autocomplete="email" placeholder="yourname@gmail.com"></label>
+      <label class="pf-ack"><input type="checkbox" id="fAck"><span>I confirm that I will attend all KNPL meetings, present and future, using this mail ID.<br><span class="ml">നിലവിലുള്ളതും ഭാവിയിലുള്ളതുമായ എല്ലാ KNPL മീറ്റിംഗുകളിലും ഈ മെയിൽ ഐഡി ഉപയോഗിച്ച് പങ്കെടുക്കുമെന്ന് ഞാൻ ഉറപ്പുനൽകുന്നു.</span></span></label>
+      <button class="btn gold big-btn" id="fMailGo">✅ Save &amp; check in</button>
+    </div>
     <p class="err small" id="fErr"></p>
   </section>
 
   <!-- checked in -->
   <section class="card j-card j-hello hidden" id="jDone">
     <div class="j-hello-row"><div class="j-av" id="jAv">🙂</div><div><h2 id="jHello">Namaskaram!</h2><p class="small muted" id="jHelloSub">You're checked in · ഹാജർ രേഖപ്പെടുത്തി</p></div></div>
+    <div class="j-status" id="jStatus"></div>
     <div class="j-mail small" id="jMail"></div>
     <a class="btn primary big-btn hidden" id="jMeet" target="_blank" rel="noopener">🎥 Join Google Meet</a>
-    <p class="tiny muted">Keep this page open – the hand-raise, polls and quiz appear here. · ഈ പേജ് തുറന്നുവെക്കുക.</p>
+    <p class="tiny muted">Keep this page open during the meeting – hand-raise, polls and quiz appear here. · ഈ പേജ് തുറന്നുവെക്കുക.</p>
   </section>
 
   <section class="card j-card j-pres hidden" id="jPres">
@@ -99,6 +107,6 @@
 
 <div id="toast" class="toast"></div>
 <script src="js/config.js?v=3"></script>
-<script src="js/join.js?v=7"></script>
+<script src="js/join.js?v=8"></script>
 </body>
 </html>

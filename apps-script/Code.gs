@@ -13,7 +13,7 @@ const OLD_FOLDER = 'Old rule versions';
 const DEFAULT_MODEL = 'gemini-3.6-flash';
 const SHEETS = {
   Contacts: ['id', 'name', 'whatsapp', 'role', 'team', 'notes', 'added', 'source', 'regId', 'email', 'emailAck', 'photo', 'photoSrc'],
-  Checkins: ['meetingId', 'contactId', 'name', 'role', 'team', 'whatsapp', 'deviceId', 'time'],
+  Checkins: ['meetingId', 'contactId', 'name', 'role', 'team', 'whatsapp', 'deviceId', 'time', 'status', 'email'],
   Votes: ['meetingId', 'pollId', 'option', 'name', 'deviceId', 'time'],
   QuizAnswers: ['meetingId', 'quizId', 'deviceId', 'contactId', 'name', 'answers', 'score', 'total', 'time']
 };
@@ -39,10 +39,10 @@ function setup() {
 function doGet() { return ContentService.createTextOutput('KNPL Meeting Desk backend is running.'); }
 
 /* presenters sign in with a code and may only use these */
-const CODE_OK = ['ping', 'load', 'save', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'ask', 'mom', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide', 'codeMe', 'presenterSet'];
+const CODE_OK = ['approve', 'ping', 'load', 'save', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'ask', 'mom', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide', 'codeMe', 'presenterSet'];
 /* the presenter the moderator picks gets a one-meeting pass (no code needed) */
 const PT_OK = ['ping', 'load', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'upload', 'ask', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'ptMe'];
-const PRESENTER = ['codes', 'codeSave', 'codeMe', 'presenterSet', 'saveMeeting', 'ptMe', 'ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
+const PRESENTER = ['approve', 'codes', 'codeSave', 'codeMe', 'presenterSet', 'saveMeeting', 'ptMe', 'ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
   'logAdd', 'syncPhotos', 'contacts', 'contactsSave', 'contactDelete', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide'];
 function doPost(e) {
   let req = {};
@@ -65,6 +65,7 @@ function doPost(e) {
       codeMe: () => ({ me: req.code ? codeFind(req.code) : { name: 'Admin', role: 'Admin' } }),
       ptMe: () => ({ me: { name: req.pt.name, role: 'Presenter', meetingId: req.pt.mid } }),
       presenterSet: () => presenterSet(req),
+      approve: () => approve(req),
       saveMeeting: () => { saveMeeting(req.meeting); return {}; },
       load: () => ({ data: loadData() }),
       save: () => { saveData(req.data); return {}; },
@@ -262,9 +263,14 @@ function mstate(req) {
     cput('ms_' + id, base, 4);
   }
   const res = Object.assign({}, base);
+  if (res.state) { res.state = Object.assign({}, res.state); delete res.state.meet; } // the Meet link is given only to approved members
   if (req.deviceId) {
     const hands = cget('hands_' + id) || []; const h = hands.find(x => x.dev === req.deviceId);
     res.me = { hand: h ? h.state : '', notice: cget('note_' + id + '_' + req.deviceId) };
+    let st = cache().get('st_' + id + '_' + req.deviceId);
+    if (!st) { const r = rows('Checkins').find(x => x[0] === id && x[6] === req.deviceId); st = r ? (r[8] || 'waiting') : 'none'; cput('st_' + id + '_' + req.deviceId, st); }
+    res.me.status = String(st).replace(/"/g, '');
+    if (res.me.status === 'approved' && base.state) res.me.meet = base.state.meet || '';
     const ptTok = PropertiesService.getScriptProperties().getProperty('ptcur_' + id); const pt = ptTok && ptFind(ptTok);
     if (pt && pt.dev === req.deviceId) res.me.ptok = ptTok;
     const q = res.state && res.state.quiz;
@@ -328,6 +334,7 @@ function syncPhotos() {
   return { done, failed, left };
 }
 
+/* Check-in = join the waiting room. The meeting mail ID is compulsory; the moderator then lets people in. */
 function checkin(req) {
   if (!getLive(req.meetingId) && !meetingExists(req.meetingId)) throw new Error('Meeting not found. Please use the link from the KNPL group.');
   let c = findContact(req.contactId, req.phone);
@@ -337,17 +344,50 @@ function checkin(req) {
     if (!req.role) throw new Error('Please choose your role.');
     c = saveContacts([{ name, whatsapp: req.phone, role: req.role, team: req.team, source: 'Self check-in' }]).find(x => last10(x.whatsapp) === last10(req.phone));
   }
+  if (req.email) {
+    const email = String(req.email).trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email)) throw new Error('Please enter a valid mail ID.');
+    if (!req.ack) throw new Error('Please tick the confirmation.');
+    locked(() => { const sh = headed('Contacts'); const data = rows('Contacts'); const i = data.findIndex(r => String(r[0]) === c.id); if (i >= 0) sh.getRange(i + 2, C.email + 1, 1, 2).setValues([[email, new Date()]]); });
+    c.email = email; c.emailAck = Date.now();
+  }
+  if (!c.emailAck || !c.email) return { needMail: true, contact: pub(c) };
+  let status = 'waiting';
   locked(() => {
     const sh = headed('Checkins'); const data = rows('Checkins');
     for (let i = 0; i < data.length; i++) if (data[i][0] === req.meetingId && (String(data[i][1]) === c.id || data[i][6] === req.deviceId)) {
-      sh.getRange(i + 2, 2, 1, 6).setValues([[c.id, c.name, c.role, c.team || '', c.whatsapp, String(req.deviceId || '')]]); return;
+      status = data[i][8] || 'waiting';
+      sh.getRange(i + 2, 2, 1, 9).setValues([[c.id, c.name, c.role, c.team || '', c.whatsapp, String(req.deviceId || ''), data[i][7] || new Date(), status, c.email]]); return;
     }
-    sh.appendRow([req.meetingId, c.id, c.name, c.role, c.team || '', c.whatsapp, String(req.deviceId || '').slice(0, 60), new Date()]);
+    sh.appendRow([req.meetingId, c.id, c.name, c.role, c.team || '', c.whatsapp, String(req.deviceId || '').slice(0, 60), new Date(), 'waiting', c.email]);
   });
-  return { contact: pub(c) };
+  cput('st_' + req.meetingId + '_' + req.deviceId, status);
+  return { contact: pub(c), status };
+}
+/* moderator lets people in (or not). Approved mail IDs are added to the Calendar event, so Meet lets them in without asking. */
+function approve(req) {
+  const mid = req.meetingId, ids = (req.ids || []).map(String), st = req.status === 'denied' ? 'denied' : 'approved';
+  const emails = [];
+  locked(() => {
+    const sh = headed('Checkins'); const data = rows('Checkins');
+    data.forEach((r, i) => { if (r[0] === mid && ids.indexOf(String(r[1])) >= 0) { sh.getRange(i + 2, 9).setValue(st); cput('st_' + mid + '_' + r[6], st); if (st === 'approved' && r[9]) emails.push(String(r[9])); } });
+  });
+  cache().remove('ms_' + mid);
+  let added = 0;
+  if (emails.length) {
+    const d = loadData() || {}; const m = (d.meetings || []).find(x => x.id === mid);
+    if (m && m.eventId) {
+      try {
+        const ev = Calendar.Events.get('primary', m.eventId); const have = (ev.attendees || []).map(a => a.email.toLowerCase());
+        const add = emails.filter(e => have.indexOf(e.toLowerCase()) < 0);
+        if (add.length) { Calendar.Events.patch({ attendees: (ev.attendees || []).concat(add.map(e => ({ email: e }))), guestsCanSeeOtherGuests: false, guestsCanInviteOthers: false }, 'primary', m.eventId, { sendUpdates: 'none' }); added = add.length; }
+      } catch (e) { console.error(e); }
+    }
+  }
+  return { list: listCheckins(mid), added };
 }
 function listCheckins(id) {
-  return rows('Checkins').filter(r => r[0] === id).map(r => ({ contactId: String(r[1]), name: r[2], role: r[3], team: r[4], whatsapp: String(r[5]), dev: r[6], at: r[7] instanceof Date ? r[7].getTime() : r[7] }));
+  return rows('Checkins').filter(r => r[0] === id).map(r => ({ contactId: String(r[1]), name: r[2], role: r[3], team: r[4], whatsapp: String(r[5]), dev: r[6], at: r[7] instanceof Date ? r[7].getTime() : r[7], status: r[8] || 'approved', email: r[9] || '' }));
 }
 
 /* ---------- polls ---------- */

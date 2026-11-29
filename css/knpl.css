@@ -439,3 +439,19 @@ body.ptmode #nav [data-view=meetings],body.ptmode #lcFinish,body.ptmode #lcGuide
 .jt-live{margin-left:auto;font:800 11px Montserrat;color:#dc2626}
 @media (max-width:900px){.scr-team{display:none}}
 .jt-live{white-space:nowrap}
+
+/* ===== v8: waiting room ===== */
+.j-status{border-radius:14px;padding:10px 12px;font-size:14px;line-height:1.5;text-align:left}
+.j-status.waiting{background:#fff7e0;border:1px solid #f0dc9c;color:#5b4a22}
+.j-status.approved{background:#f0fdf4;border:1px solid #86efac;color:#166534}
+.j-status.denied{background:#fef2f2;border:1px solid #fecaca;color:#991b1b}
+.j-status .ml{font-size:13px}
+.j-mailstep-h{font:800 16px Montserrat;color:var(--navy);margin-top:4px}
+#jMailStep{display:flex;flex-direction:column;gap:10px;text-align:left}
+#jMailStep.hidden{display:none}
+.wait-box{margin-bottom:12px}
+.wait-h{display:flex;justify-content:space-between;align-items:center;background:#fff7e0;border:1px solid #f0dc9c;border-radius:12px;padding:8px 10px;margin-bottom:6px}
+.wait-p{display:flex;align-items:center;gap:8px;padding:7px 4px;border-bottom:1px dashed var(--line)}
+.wait-p .grow{flex:1;min-width:0}
+.wait-p small{font-size:11.5px}
+.wait-empty{margin:0 0 6px}

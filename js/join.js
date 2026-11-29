@@ -35,10 +35,20 @@
     catch (e) { $('fErr').textContent = e.message; } finally { $('fNext').disabled = false; }
   };
   $('jNotMe').onclick = () => { found = null; step('phone'); };
+  let pending = null;
   async function doCheckin(payload) {
-    try { const o = await api('checkin', payload); me = o.contact; store(meKey, me); showDone(); toast('Checked in ✓ · ഹാജർ രേഖപ്പെടുത്തി'); if (navigator.vibrate) navigator.vibrate(60); refresh(); }
-    catch (e) { $('fErr').textContent = e.message; }
+    try {
+      const o = await api('checkin', payload);
+      if (o.needMail) { pending = { contactId: o.contact.id }; step(''); $('jMailStep').classList.remove('hidden'); $('jIdentName') && 0; setTimeout(() => $('fEmail').focus(), 50); return; }
+      me = o.contact; me.status = o.status; store(meKey, me); showDone(); toast('Checked in ✓ · ഹാജർ രേഖപ്പെടുത്തി'); if (navigator.vibrate) navigator.vibrate(60); refresh();
+    } catch (e) { $('fErr').textContent = e.message; }
   }
+  $('fMailGo').onclick = async () => {
+    const email = $('fEmail').value.trim(); $('fErr').textContent = '';
+    if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) { $('fErr').textContent = 'Please enter a valid mail ID. · ശരിയായ മെയിൽ ഐഡി നൽകുക.'; return; }
+    if (!$('fAck').checked) { $('fErr').textContent = 'Please tick the confirmation. · ഉറപ്പ് ടിക്ക് ചെയ്യുക.'; return; }
+    $('fMailGo').disabled = true; await doCheckin({ contactId: pending.contactId, email, ack: true }); $('fMailGo').disabled = false;
+  };
   $('jYes').onclick = async () => { $('jYes').disabled = true; await doCheckin({ contactId: found.id }); $('jYes').disabled = false; };
   $('fGo').onclick = async () => {
     const name = $('fName').value.trim(); if (name.length < 2) { $('fErr').textContent = 'Please enter your name. · പേര് നൽകുക.'; return; }
@@ -48,10 +58,10 @@
     $('fGo').disabled = false;
   };
   function showDone() {
-    $('jIdent').classList.add('hidden'); $('jDone').classList.remove('hidden'); $('jHand').classList.remove('hidden');
+    $('jIdent').classList.add('hidden'); $('jDone').classList.remove('hidden');
     $('jHello').textContent = `Namaskaram, ${first(me.name)}!`;
     if (me.photo) $('jAv').innerHTML = `<img src="${esc(me.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.textContent='${ICON[me.role] || '🙂'}'">`; else $('jAv').textContent = ICON[me.role] || '🙂';
-    $('jMail').innerHTML = me.emailAck ? `📧 Join Meet with <b>${esc(me.email)}</b>` : `<a href="profile.html?c=${encodeURIComponent(me.id)}">📧 Add your meeting mail ID ›</a>`;
+    $('jMail').innerHTML = `📧 Your meeting mail ID: <b>${esc(me.email || '')}</b>`;
   }
 
   /* ---------- live state ---------- */
@@ -65,7 +75,18 @@
       if (/^\d{4}-\d\d-\d\d$/.test(s.date || '')) { const [y, mo, d] = s.date.split('-').map(Number); s.date = new Date(y, mo - 1, d).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
       if (/^\d\d:\d\d$/.test(s.time || '')) { let [h, mi] = s.time.split(':').map(Number); s.time = `${h % 12 || 12}:${String(mi).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`; }
       $('jWhen').textContent = [s.date, s.time].filter(Boolean).join(' · ');
-      if (s.meet) { $('jMeet').href = s.meet; $('jMeet').classList.remove('hidden'); }
+      const my = o.me || {};
+      if (me) {
+        const st = my.status === 'none' ? 'waiting' : my.status || me.status || 'waiting';
+        if (my.status === 'none') { api('checkin', { contactId: me.id }).catch(() => {}); }
+        $('jStatus').className = 'j-status ' + st;
+        $('jStatus').innerHTML = st === 'approved' ? '✅ <b>You are in.</b> Join Google Meet with your meeting mail ID – you will enter directly.<br><span class="ml">നിങ്ങൾക്ക് പ്രവേശനം ലഭിച്ചു. മീറ്റിംഗ് മെയിൽ ഐഡി ഉപയോഗിച്ച് Google Meet-ൽ ചേരുക.</span>'
+          : st === 'denied' ? '🚫 The moderator has not admitted you to this meeting. Please contact the KNPL committee.<br><span class="ml">ഈ മീറ്റിംഗിൽ പ്രവേശനം അനുവദിച്ചിട്ടില്ല.</span>'
+          : '⏳ <b>Waiting room.</b> The moderator will let you in shortly – keep this page open.<br><span class="ml">കാത്തിരിപ്പ് മുറി – മോഡറേറ്റർ ഉടൻ പ്രവേശിപ്പിക്കും. ഈ പേജ് തുറന്നുവെക്കുക.</span>';
+        if (st === 'approved' && my.meet) { $('jMeet').href = my.meet; $('jMeet').classList.remove('hidden'); if (!seen.in) { seen.in = 1; store('knpl.md.seen.' + mid, seen); if (navigator.vibrate) navigator.vibrate([80, 60, 80]); toast('✅ You are in! Tap Join Google Meet.', 5000); } }
+        else $('jMeet').classList.add('hidden');
+        $('jHand').classList.toggle('hidden', st !== 'approved');
+      }
       $('jAgenda').innerHTML = (s.agenda || []).map((a, i) => `<li class="${!s.notStarted && i === s.current ? 'now' : !s.notStarted && i < s.current ? 'done' : ''}">${esc(a)}${!s.notStarted && i === s.current ? ' <span class="live-tag">NOW</span>' : ''}</li>`).join('');
       renderNow(s); renderNotice(s, o.me || {}); renderHand((o.me || {}).hand);
       const tm = (s.scene && s.scene.data && s.scene.data.team) || { moderator: s.moderator, presenter: s.presenter };
@@ -74,7 +95,8 @@
       $('jTeam').innerHTML = th; $('jTeam').classList.toggle('hidden', !th || s.notStarted);
       const tok = (o.me || {}).ptok; $('jPres').classList.toggle('hidden', !tok);
       if (tok) $('jPresGo').href = 'index.html?pt=' + encodeURIComponent(tok);
-      renderPoll(s.poll, o.results); renderQuiz(s.quiz, (o.me || {}).quiz, o.quizStats);
+      const inMeet = !me || (o.me || {}).status === 'approved';
+      renderPoll(inMeet ? s.poll : null, o.results); renderQuiz(inMeet ? s.quiz : null, (o.me || {}).quiz, o.quizStats);
     } catch (e) { $('jWhen').textContent = e.message; }
   }
   function renderNow(s) {
@@ -184,6 +206,7 @@
 
   /* ---------- start ---------- */
   if (!mid) { $('jWhen').textContent = 'This link is incomplete. Please use the link shared in the KNPL group.'; $('jIdent').classList.add('hidden'); return; }
+  if (me && !me.email) { me = null; localStorage.removeItem(meKey); }
   if (me) showDone();
   else if (cParam) { api('who', { c: cParam }).then(o => { if (o.found) showConfirm(o.contact); else step('phone'); }).catch(e => { $('fErr').textContent = e.message; }); step(''); }
   else step('phone');
