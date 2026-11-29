@@ -139,7 +139,8 @@ function presenterSet(req) {
   props.setProperty('pt_' + tok, JSON.stringify({ mid, name: String(req.name || 'Presenter').slice(0, 80), contactId: req.contactId || '', dev: req.deviceId || '', exp: Date.now() + 12 * 3600 * 1000 }));
   props.setProperty('ptcur_' + mid, tok);
   cput('note_' + mid + '_' + req.deviceId, { type: 'presenter', at: Date.now() }, 7200);
-  patchLive(mid, { presenter: { name: req.name, contactId: req.contactId || '' } });
+  const pc = req.contactId ? findContact(req.contactId, null) : null;
+  patchLive(mid, { presenter: { name: req.name, contactId: req.contactId || '', photo: pc ? pc.photo || '' : '', role: pc ? pc.role : '' } });
   return {};
 }
 

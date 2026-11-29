@@ -414,3 +414,28 @@ body.ptmode #nav [data-view=meetings],body.ptmode #lcFinish,body.ptmode #lcGuide
 .j-pres{text-align:center;background:linear-gradient(135deg,#f0fdf4,#dcfce7);border:2px solid #16a34a !important}
 .j-pres-i{font-size:40px}
 .j-pres h2{font:800 20px Montserrat;color:#166534;margin:0}
+
+/* ===== v7: moderator & presenter shown ===== */
+.scr-team{display:flex;gap:10px;margin-right:14px}
+.tm-chip{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.07);border:1px solid rgba(201,162,39,.35);border-radius:30px;padding:4px 14px 4px 4px}
+.tm-chip img,.tm-chip .tm-i{width:38px;height:38px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:rgba(255,255,255,.1);font-size:18px}
+.tm-chip.pres{background:rgba(22,163,74,.18);border-color:#4ade80}
+.tm-chip.pres img{box-shadow:0 0 0 2px #4ade80}
+.tm-chip small{display:block;font-size:10.5px;color:#c9d4e8;letter-spacing:.04em}
+.tm-chip b{font:700 14px Inter;color:#fff}
+.att-chip{position:relative}
+.att-chip .tag{position:absolute;top:-9px;right:10px;font:800 10px Montserrat;letter-spacing:.06em;border-radius:10px;padding:2px 8px;background:var(--gold);color:var(--navy)}
+.att-chip.is-pres{border-color:#4ade80;background:rgba(22,163,74,.15)}
+.att-chip.is-pres .tag{background:#16a34a;color:#fff}
+.att-chip.is-mod{border-color:var(--gold);background:rgba(201,162,39,.12)}
+.j-team{display:flex;flex-direction:column;gap:8px;padding:12px}
+.jt{display:flex;align-items:center;gap:12px;border-radius:14px;padding:8px 10px;background:#f8fafc}
+.jt.pres{background:linear-gradient(135deg,#f0fdf4,#dcfce7);border:1px solid #86efac}
+.jt img,.jt .jt-i{width:48px;height:48px;border-radius:50%;object-fit:cover;display:grid;place-items:center;font-size:22px;background:#eef1f6;flex:none}
+.jt.pres img{box-shadow:0 0 0 3px #16a34a}
+.jt.mod img{box-shadow:0 0 0 3px var(--gold)}
+.jt small{display:block;font-size:11.5px;color:#64748b}
+.jt b{font:700 16px Montserrat;color:var(--navy)}
+.jt-live{margin-left:auto;font:800 11px Montserrat;color:#dc2626}
+@media (max-width:900px){.scr-team{display:none}}
+.jt-live{white-space:nowrap}

@@ -371,10 +371,11 @@
 
   /* ---------- live state shared with phones, the screen and the other console ---------- */
   const livePoll = m => (m.polls || []).slice().reverse().find(p => p.state === 'open' || p.showResults) || null;
+  function modInfo(m) { const n = m.moderator || ''; if (!n) return null; const k = S().contacts.find(c => c.name.toLowerCase() === n.trim().toLowerCase()) || {}; return { name: n, photo: k.photo || driveThumb(k.photoSrc) || '', role: k.role || '' }; }
   function liveBase(m) {
     const p = livePoll(m);
     return { title: m.title, heading: m.heading || '', subheading: m.subheading || '', type: m.type, date: fmtD(m.date), time: fmtT(m.time), meet: m.meet || '', agenda: (m.agenda || []).map(a => a.t), current: m.current,
-      poll: p ? { id: p.id, q: p.q, options: p.options, state: p.state, showResults: !!p.showResults } : null, by: myId };
+      poll: p ? { id: p.id, q: p.q, options: p.options, state: p.state, showResults: !!p.showResults } : null, by: myId, moderator: modInfo(m) };
   }
   let liveT, livePatch = {};
   function pushLive(extra) {
@@ -394,7 +395,7 @@
       hands = o.hands || []; renderHands();
       if (o.results && p) { p.counts = p.options.map(op => o.results.counts[op] || 0); p.total = o.results.total; renderPoll(); if (scene === 'poll') sendScene('poll', true); }
       if (o.quiz && q) { q.results = o.quiz; renderQuizLive(); if (scene === 'quiz' || scene === 'quizres') sendScene(scene, true); }
-      if (o.live) { const np = o.live.presenter || null; if (JSON.stringify(np) !== JSON.stringify(curPresenter)) { curPresenter = np; renderPresenter(); renderAtt(); } }
+      if (o.live) { const np = o.live.presenter || null; if (JSON.stringify(np) !== JSON.stringify(curPresenter)) { curPresenter = np; renderPresenter(); renderAtt(); sendScene(scene, true); } }
       adoptRemote(m, o.live);
       if (scene === 'attendance') sendScene('attendance', true);
     } catch (e) { console.warn(e); }
@@ -422,7 +423,7 @@
 
   function sceneData(name) {
     const m = mt(cur); if (!m) return {};
-    const c = { title: m.title, heading: m.heading || '', subheading: m.subheading || '', type: m.type, date: fmtD(m.date), time: fmtT(m.time), now: (m.agenda || [])[m.current] ? `${m.current + 1}. ${m.agenda[m.current].t}` : '' };
+    const c = { team: { moderator: modInfo(m), presenter: curPresenter ? Object.assign({ photo: (contact(curPresenter.contactId) || {}).photo || '' }, curPresenter) : null }, title: m.title, heading: m.heading || '', subheading: m.subheading || '', type: m.type, date: fmtD(m.date), time: fmtT(m.time), now: (m.agenda || [])[m.current] ? `${m.current + 1}. ${m.agenda[m.current].t}` : '' };
     if (name === 'welcome') return Object.assign(c, { joinUrl: joinUrl(m), agenda: (m.agenda || []).map(a => a.t), presenter: m.presenter || '' });
     if (name === 'agenda') return Object.assign(c, { items: (m.agenda || []).map(a => ({ t: a.t, who: a.who, mins: a.mins })), current: m.current });
     if (name === 'poll') { const p = livePoll(m) || (m.polls || []).slice(-1)[0]; return Object.assign(c, { poll: p ? { q: p.q, options: p.options, counts: p.counts || [], total: p.total || 0, state: p.state } : null, joinUrl: joinUrl(m) }); }
@@ -481,7 +482,7 @@
   let curPresenter = null;
   async function setPresenter(p) {
     if (p && !confirm(`Make ${p.name} the presenter? Their phone/laptop gets the presenter console for this meeting.`)) return;
-    try { await Store.call('presenterSet', Object.assign({ meetingId: cur }, p || { remove: true })); curPresenter = p ? { name: p.name, contactId: p.contactId } : null; renderPresenter(); renderAtt();
+    try { await Store.call('presenterSet', Object.assign({ meetingId: cur }, p || { remove: true })); curPresenter = p ? { name: p.name, contactId: p.contactId } : null; renderPresenter(); renderAtt(); sendScene(scene);
       toast(p ? `🎤 ${first(p.name)} is the presenter – a button "Open presenter console" appears on their page.` : 'Presenter access removed.', 6000); }
     catch (e) { toast(e.message, 5000); }
   }

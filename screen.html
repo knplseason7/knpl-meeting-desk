@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800;900&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/base.css?v=3">
-<link rel="stylesheet" href="css/knpl.css?v=8">
+<link rel="stylesheet" href="css/knpl.css?v=10">
 </head>
 <body class="screen" data-scene="welcome">
 <div class="scr">
@@ -17,6 +17,7 @@
     <img class="knpl-mark logo big" src="img/knpl-logo-128.png" alt="KNPL">
     <div class="scr-h-text"><div class="scr-brand" id="hHeading">Kerala Namboodiris Premier League</div><div class="scr-title" id="hTitle">Meeting</div></div>
     <span class="grow"></span>
+    <div class="scr-team" id="hTeam"></div>
     <div class="scr-clock" id="hClock"></div><button class="fs-btn" id="fsBtn" title="Full screen">⛶</button>
   </header>
 
@@ -51,7 +52,7 @@
   </div></section>
 
   <section class="scene" id="sc-attendance"><div class="sc-pad">
-    <div class="att-head"><div><div class="k-eyebrow gold">Welcome</div><h1><span id="tCount">0</span> members present</h1></div></div>
+    <div class="att-head"><div><div class="k-eyebrow gold">Welcome</div><h1><span id="tCount">0</span> members present</h1></div><div id="tTeam" class="t-team"></div></div>
     <div id="tGrid" class="att-grid"></div>
   </div></section>
 
@@ -178,6 +179,6 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="js/config.js?v=3"></script>
 <script src="js/board.js?v=3"></script>
-<script src="js/screen.js?v=3"></script>
+<script src="js/screen.js?v=7"></script>
 </body>
 </html>

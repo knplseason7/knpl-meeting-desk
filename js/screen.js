@@ -16,13 +16,18 @@
     new QRCode(el, { text, width: size, height: size, colorDark: '#0b1f3a', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
   }
   const ICON = window.KNPL_ROLE_ICON || {};
-  let lastAt = 0;
+  let lastAt = 0, TEAM = {};
 
   function render(scene, d) {
     document.body.dataset.scene = scene;
     document.querySelectorAll('.scene').forEach(s => s.classList.toggle('active', s.id === (scene === 'board' ? 'view-board' : 'sc-' + scene)));
     if (d.heading != null || d.title) { $('hHeading').textContent = d.heading || 'Kerala Namboodiris Premier League'; $('hTitle').textContent = d.title || 'KNPL Meeting'; }
     if (d.now != null) $('fNow').textContent = d.now || '';
+    if (d.team) {
+      const chip = (x, ic, lbl) => x ? `<div class="tm-chip ${ic === '🎤' ? 'pres' : ''}">${x.photo ? `<img src="${esc(x.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : `<span class="tm-i">${ic}</span>`}<div><small>${ic} ${lbl}</small><b>${esc(x.name)}</b></div></div>` : '';
+      $('hTeam').innerHTML = chip(d.team.presenter, '🎤', 'Presenting') + chip(d.team.moderator, '🛡', 'Moderator');
+      TEAM = d.team;
+    }
     if (scene === 'welcome') {
       $('wType').textContent = [d.type, d.presenter ? 'Presenter: ' + d.presenter : ''].filter(Boolean).join(' · '); $('wTitle').textContent = d.title || 'Welcome';
       $('wSub').textContent = d.subheading || '';
@@ -61,7 +66,10 @@
     }
     if (scene === 'attendance') {
       const ppl = d.people || []; $('tCount').textContent = ppl.length;
-      $('tGrid').innerHTML = ppl.map(p => `<div class="att-chip">${p.photo ? `<img class="ph" src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=ic>${ICON[p.role] || '🙂'}</span>'">` : `<span class="ic">${ICON[p.role] || '🙂'}</span>`}<div><b>${esc(p.name)}</b><small>${esc(p.team || p.role || '')}</small></div></div>`).join('');
+      const isP = p => TEAM.presenter && p.name === TEAM.presenter.name, isM = p => TEAM.moderator && p.name.toLowerCase() === TEAM.moderator.name.toLowerCase();
+      ppl.sort((a, b) => (isP(b) - isP(a)) || (isM(b) - isM(a)));
+      $('tTeam').innerHTML = '';
+      $('tGrid').innerHTML = ppl.map(p => `<div class="att-chip ${isP(p) ? 'is-pres' : isM(p) ? 'is-mod' : ''}">${isP(p) ? '<span class="tag">🎤 Presenter</span>' : isM(p) ? '<span class="tag">🛡 Moderator</span>' : ''}${p.photo ? `<img class="ph" src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=ic>${ICON[p.role] || '🙂'}</span>'">` : `<span class="ic">${ICON[p.role] || '🙂'}</span>`}<div><b>${esc(p.name)}</b><small>${esc(p.team || p.role || '')}</small></div></div>`).join('');
     }
     if (scene === 'thanks') {
       $('kDec').innerHTML = (d.decisions || []).length ? '<div class="k-eyebrow gold">Key decisions</div><ul>' + d.decisions.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : '';

@@ -68,6 +68,10 @@
       if (s.meet) { $('jMeet').href = s.meet; $('jMeet').classList.remove('hidden'); }
       $('jAgenda').innerHTML = (s.agenda || []).map((a, i) => `<li class="${!s.notStarted && i === s.current ? 'now' : !s.notStarted && i < s.current ? 'done' : ''}">${esc(a)}${!s.notStarted && i === s.current ? ' <span class="live-tag">NOW</span>' : ''}</li>`).join('');
       renderNow(s); renderNotice(s, o.me || {}); renderHand((o.me || {}).hand);
+      const tm = (s.scene && s.scene.data && s.scene.data.team) || { moderator: s.moderator, presenter: s.presenter };
+      const person = (x, ic, lbl, cls) => x ? `<div class="jt ${cls}">${x.photo ? `<img src="${esc(x.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=jt-i>${ic}</span>'">` : `<span class="jt-i">${ic}</span>`}<div><small>${ic} ${lbl}</small><b>${esc(x.name)}</b></div>${cls === 'pres' ? '<span class="jt-live">● LIVE</span>' : ''}</div>` : '';
+      const th = person(tm.presenter, '🎤', 'Presenting now · അവതരിപ്പിക്കുന്നത്', 'pres') + person(tm.moderator, '🛡', 'Moderator · മോഡറേറ്റർ', 'mod');
+      $('jTeam').innerHTML = th; $('jTeam').classList.toggle('hidden', !th || s.notStarted);
       const tok = (o.me || {}).ptok; $('jPres').classList.toggle('hidden', !tok);
       if (tok) $('jPresGo').href = 'index.html?pt=' + encodeURIComponent(tok);
       renderPoll(s.poll, o.results); renderQuiz(s.quiz, (o.me || {}).quiz, o.quizStats);
