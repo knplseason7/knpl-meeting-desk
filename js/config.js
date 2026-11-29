@@ -1,6 +1,6 @@
 /* Backend address (Apps Script Web App URL, knplone@gmail.com). Safe to publish:
    presenter actions need the secret key. */
-window.TD_BACKEND = '';
+window.TD_BACKEND = 'https://script.google.com/macros/s/AKfycby1_QkQidKo9vCQ_1ZXPeV9BC9GlZl6LtpBp9rZbFudgE-bzjiyKWNWlpLrAqLwpf2m/exec';
 window.TD_DEMO = false;
 window.KNPL_TEAMS = ['Kombans of Pataleeputhra', 'Madhura Mavericks', 'Mighty Midhilas', 'Kalinga United', 'Varahas of Vijayanagara', 'Kaaliyanz of Dwaraka', 'Guardians of Kamboja', 'Ayodhya Warriors', 'Jaguars of Jhansi', 'Gandhara Giants', 'Devils of Chithrakoot', 'Kurukshetra Yodhas', 'Vamos Vrindavan', 'Knights of Kanchi', 'Spartans of Nalanda', 'Panchaala Panthers'];
 window.KNPL_ROLES = ['Core Committee Member', 'Core Committee Member & Owner', 'Sub Committee Member', 'Owner', 'Drafted Player', 'Player', 'Auction Helping Player'];
