@@ -385,3 +385,27 @@ body.join{background:#f8efe0 linear-gradient(180deg,#0b1f3a 0,#163a6b 150px,#fbf
 img.knpl-mark.logo{background:#fff;padding:0;object-fit:contain;box-shadow:0 0 0 2px var(--gold),0 4px 12px rgba(11,31,58,.3)}
 img.knpl-mark.logo.big{width:64px;height:64px}
 .j-head img.knpl-mark.logo{width:48px;height:48px}
+
+/* ===== v5: presenter mode & code gate ===== */
+body.pmode #nav [data-view=people],body.pmode #nav [data-view=kb],body.pmode #nav [data-view=settings],body.pmode [data-claude],body.pmode #mDelete{display:none !important}
+.me-badge{display:inline-flex;align-items:center;gap:8px;background:#fff7e0;border:1px solid #f0dc9c;border-radius:20px;padding:5px 12px;font:600 13px Inter;color:#5b4a22}
+.linkish{border:0;background:none;color:#7a5b14;font:600 12.5px Inter;text-decoration:underline;cursor:pointer;padding:0}
+.p-hello{background:#fff8e6;border:1px solid #f0dc9c;border-radius:14px;padding:10px 14px;margin-bottom:12px;font-size:14px}
+.gate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:20px;background:radial-gradient(900px 500px at 80% -10%,#1f4a85 0%,transparent 60%),linear-gradient(160deg,#0b1f3a,#071528)}
+.gate.hidden{display:none}
+.gate-card{background:#fffaf0;border-radius:26px;padding:28px 24px;width:min(380px,100%);text-align:center;display:flex;flex-direction:column;gap:12px;box-shadow:0 0 0 3px var(--gold),0 30px 60px rgba(0,0,0,.4)}
+.gate-logo{width:110px;height:110px;margin:-80px auto 0;border-radius:50%;box-shadow:0 0 0 4px #fff,0 0 0 7px var(--gold),0 10px 24px rgba(0,0,0,.3);background:#fff}
+.gate-card h1{font:800 22px Montserrat;color:var(--navy);margin:4px 0 0}
+.gate-card p{margin:0;color:#5b4a22}
+#gateCode{font:800 30px Montserrat;letter-spacing:.35em;text-align:center;padding:12px;border-radius:14px;border:2px solid #e6d6a8}
+.c-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.c-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:#fff}
+.c-row.off{opacity:.55}
+.c-row>div{flex:1;min-width:140px}
+.c-code{font:800 18px Montserrat;letter-spacing:.15em;color:var(--navy);background:#fff8e6;border-radius:8px;padding:2px 10px}
+.c-act{display:flex;gap:4px}
+.gate{display:flex;align-items:center;justify-content:center}
+.gate.hidden{display:none}
+.gate-card,.gate-card *{box-sizing:border-box}
+.gate-card{max-width:calc(100vw - 32px)}
+#gateCode{width:100%}

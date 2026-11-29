@@ -38,7 +38,9 @@ function setup() {
 
 function doGet() { return ContentService.createTextOutput('KNPL Meeting Desk backend is running.'); }
 
-const PRESENTER = ['ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
+/* presenters sign in with a code and may only use these */
+const CODE_OK = ['ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'ask', 'mom', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide', 'codeMe'];
+const PRESENTER = ['codes', 'codeSave', 'codeMe', 'ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
   'logAdd', 'syncPhotos', 'contacts', 'contactsSave', 'contactDelete', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide'];
 function doPost(e) {
   let req = {};
@@ -46,10 +48,18 @@ function doPost(e) {
     req = JSON.parse(e.postData.contents || '{}');
     if (PRESENTER.indexOf(req.action) >= 0) {
       const key = PropertiesService.getScriptProperties().getProperty('SECRET_KEY');
-      if (!key || req.key !== key) return out({ ok: false, error: 'Wrong secret key. Check Settings.' });
+      if (!key || req.key !== key) {
+        const who = req.code ? codeFind(req.code) : null;
+        if (!who) return out({ ok: false, error: req.code ? 'This presenter code is not valid or has been switched off.' : 'Wrong secret key. Check Settings.' });
+        if (CODE_OK.indexOf(req.action) < 0) return out({ ok: false, error: 'Only the KNPL admin can do this.' });
+        req.by = who.name;
+      }
     }
     const fn = {
       ping: () => ({ account: Session.getEffectiveUser().getEmail(), ai: !!aiKey() }),
+      codes: () => ({ list: codeList() }),
+      codeSave: () => ({ list: codeSave(req) }),
+      codeMe: () => ({ me: req.code ? codeFind(req.code) : { name: 'Admin', role: 'Admin' } }),
       load: () => ({ data: loadData() }),
       save: () => { saveData(req.data); return {}; },
       live: () => ({ state: patchLive(req.meetingId, req.patch || {}) }),
@@ -94,6 +104,22 @@ function doPost(e) {
 }
 function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function locked(fn) { const l = LockService.getScriptLock(); l.waitLock(20000); try { return fn(); } finally { l.releaseLock(); } }
+
+/* ---------- presenter codes (made by the admin in Settings) ---------- */
+function codeList() { return JSON.parse(PropertiesService.getScriptProperties().getProperty('CODES') || '[]'); }
+function codeFind(code) { const c = codeList().find(x => x.code === String(code).trim() && x.active); return c ? { name: c.name, role: c.role, code: c.code } : null; }
+function codeSave(req) {
+  let list = codeList();
+  if (req.remove) list = list.filter(x => x.code !== req.remove);
+  else if (req.toggle) list.forEach(x => { if (x.code === req.toggle) x.active = !x.active; });
+  else {
+    const name = String(req.name || '').trim(); if (name.length < 2) throw new Error('Enter the presenter\'s name.');
+    let code; do { code = String(Math.floor(100000 + Math.random() * 900000)); } while (list.some(x => x.code === code));
+    list.push({ code, name, role: req.role === 'Moderator' ? 'Moderator' : 'Presenter', contactId: req.contactId || '', active: true, created: Date.now() });
+  }
+  PropertiesService.getScriptProperties().setProperty('CODES', JSON.stringify(list));
+  return list;
+}
 
 /* ---------- storage ---------- */
 function ss() { const id = PropertiesService.getScriptProperties().getProperty('SHEET_ID'); return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet(); }

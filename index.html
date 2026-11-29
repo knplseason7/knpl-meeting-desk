@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/base.css?v=3">
-<link rel="stylesheet" href="css/knpl.css?v=5">
+<link rel="stylesheet" href="css/knpl.css?v=7">
 </head>
 <body class="console">
 
@@ -25,10 +25,24 @@
     <button data-view="settings"><i>⚙️</i><span>Settings</span></button>
   </nav>
   <div class="top-r">
+    <span id="meBadge" class="me-badge hidden"></span>
     <select id="meRole" class="me-role" title="Who is using this console?"><option>Presenter</option><option>Moderator</option></select>
     <div id="syncState" class="sync">Local</div>
   </div>
 </header>
+
+<!-- presenter code gate -->
+<div id="gate" class="gate hidden">
+  <div class="gate-card">
+    <img class="gate-logo" src="img/knpl-logo-512.png" alt="KNPL">
+    <h1>KNPL Meeting Desk</h1>
+    <p>Enter your presenter code<br><span class="ml">നിങ്ങളുടെ പ്രസന്റർ കോഡ് നൽകുക</span></p>
+    <input id="gateCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••">
+    <button class="btn gold big-btn" id="gateGo">Sign in ›</button>
+    <p class="err small" id="gateErr"></p>
+    <button class="linkish" id="gateAdmin">I am the KNPL admin</button>
+  </div>
+</div>
 
 <main>
   <!-- ============ MEETINGS ============ -->
@@ -255,6 +269,13 @@
         <div class="row-gap"><button class="btn primary" id="sConnect">Save &amp; connect</button><button class="btn" id="sTest">Test</button></div>
         <p id="sMsg" class="small"></p>
       </div>
+      <div class="card codes-card">
+        <h3>🎟 Presenter codes</h3>
+        <p class="muted small">Give each presenter or moderator a 6-digit code. With it they open this same page and see only a simple dashboard: their meetings, the live console, minutes and guide. No People, Rules or Settings. Switch a code off any time.</p>
+        <div class="row-gap wrap"><input id="cName" list="cNames" placeholder="Presenter's name"><datalist id="cNames"></datalist>
+          <select id="cRole"><option>Presenter</option><option>Moderator</option></select><button class="btn primary" id="cMake">+ Make code</button></div>
+        <div id="cList" class="c-list"></div>
+      </div>
       <div class="card">
         <h3>Moderator access</h3>
         <p class="muted small">Copy a setup link for the moderator. It contains the secret key – send it only to the moderator, privately. They open it once on their phone or laptop and get the same console.</p>
@@ -397,8 +418,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="js/config.js?v=3"></script>
-<script src="js/store.js?v=3"></script>
+<script src="js/store.js?v=5"></script>
 <script src="js/docs.js?v=5"></script>
-<script src="js/console.js?v=3"></script>
+<script src="js/console.js?v=5"></script>
 </body>
 </html>

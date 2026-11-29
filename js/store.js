@@ -35,7 +35,7 @@ const Store = (() => {
     const res = await fetch(conn.url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // simple request: no CORS preflight
-      body: JSON.stringify(Object.assign({ action, key: conn.key }, payload))
+      body: JSON.stringify(Object.assign({ action, key: conn.key, code: conn.code || '' }, payload))
     });
     let out; try { out = await res.json(); } catch (e) { throw new Error('The Apps Script did not answer properly – check the Web App URL and that it is deployed for "Anyone".'); }
     if (!out.ok) throw new Error(out.error || 'Request failed');

@@ -21,7 +21,10 @@
   const av = (c, cls) => { const src = c && (c.photo || driveThumb(c.photoSrc)); const i = esc(initials(c && c.name)); return src ? `<img class="av ${cls || ''}" src="${esc(src)}" data-i="${i}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="avFail(this)">` : `<span class="av ini ${cls || ''}">${i}</span>`; };
   const titleCase = n => String(n || '').trim().replace(/\s+/g, ' ').split(' ').map(w => w.length <= 2 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1).toLowerCase()).join(' ');
   const myId = (() => { let v = sessionStorage.getItem('knpl.md.cid'); if (!v) { v = Math.random().toString(36).slice(2, 9); sessionStorage.setItem('knpl.md.cid', v); } return v; })();
-  const meRole = () => $('meRole').value;
+  let ME = null; // presenter signed in with a code: {name, role, code}
+  const meRole = () => ME ? ME.role : $('meRole').value;
+  const pmode = () => !!ME;
+  const mine = m => !ME || m.ownerCode === ME.code || [m.presenter, m.moderator].some(n => n && n.trim().toLowerCase() === ME.name.trim().toLowerCase());
   function ensure() {
     const s = S(); s.meetings = s.meetings || []; s.contacts = s.contacts || [];
     s.settings = Object.assign({ brand: 'KNPL · Kerala Namboodiris Premier League', presenter: '', heading: 'KNPL-7 Playbook Series', cc: '91', secret: window.KNPL_SECRET_DEFAULT || '' }, s.settings);
@@ -45,12 +48,12 @@
   $('nav').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.view); };
   try { $('meRole').value = localStorage.getItem('knpl.md.me') || 'Presenter'; } catch (e) {}
   $('meRole').onchange = () => { try { localStorage.setItem('knpl.md.me', meRole()); } catch (e) {} greet(); };
-  function greet() { const h = new Date().getHours(); const n = first(S().settings.presenter); $('greet').textContent = `${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}${n ? ', ' + n : ''} 🙏`; }
+  function greet() { const h = new Date().getHours(); const n = first(ME ? ME.name : S().settings.presenter); $('greet').textContent = `${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}${n ? ', ' + n : ''} 🙏`; }
 
   /* ================= MEETINGS ================= */
   function renderMeetings() {
     greet();
-    const list = S().meetings.slice().sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+    const list = S().meetings.filter(mine).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
     const up = list.filter(m => m.date >= today()).reverse(), past = list.filter(m => m.date < today());
     const card = m => {
       const inv = (m.invitees || []).length;
@@ -71,7 +74,7 @@
           ${m.guide ? `<button class="btn sm" data-guide="${m.id}">📘 Guide</button>` : ''}
         </div></div>`;
     };
-    $('meetingList').innerHTML = (up.length ? `<h2 class="sec">Upcoming</h2><div class="m-grid">${up.map(card).join('')}</div>` : `<div class="empty welcome">No upcoming meetings yet.<br>Press <b>+ New meeting</b> to plan one – heading, agenda, invitees and the Meet link.</div>`) +
+    $('meetingList').innerHTML = (ME ? `<div class="p-hello">${ME.role === 'Moderator' ? '🛡' : '🎤'} Your meetings as <b>${esc(ME.role)}</b> – ${esc(ME.name)}. Press <b>+ New meeting</b> to plan one; the Google Meet link is made by knplone@gmail.com automatically.</div>` : '') + (up.length ? `<h2 class="sec">Upcoming</h2><div class="m-grid">${up.map(card).join('')}</div>` : `<div class="empty welcome">No upcoming meetings yet.<br>Press <b>+ New meeting</b> to plan one – heading, agenda, invitees and the Meet link.</div>`) +
       (past.length ? `<h2 class="sec">Past meetings</h2><div class="m-grid">${past.map(card).join('')}</div>` : '');
   }
   $('meetingList').onclick = async e => {
@@ -94,10 +97,10 @@
   $('agAddRow').onclick = () => agRow();
   function openMeeting(id) {
     editing = id ? mt(id) : null;
-    const m = editing || { heading: S().settings.heading, type: 'Franchise Owners', date: today(), time: '20:30', dur: 60, presenter: S().settings.presenter, agenda: [{ t: 'Welcome & opening remarks' }] };
+    const m = editing || { heading: S().settings.heading, type: 'Franchise Owners', date: today(), time: '20:30', dur: 60, presenter: ME && ME.role === 'Presenter' ? ME.name : S().settings.presenter, moderator: ME && ME.role === 'Moderator' ? ME.name : '', agenda: [{ t: 'Welcome & opening remarks' }] };
     ['heading', 'title', 'subheading', 'type', 'presenter', 'moderator', 'date', 'time', 'dur', 'meet'].forEach(k => mForm[k].value = m[k] ?? '');
     $('agRows').innerHTML = ''; (m.agenda || []).forEach(agRow); if (!(m.agenda || []).length) agRow();
-    $('mDlgTitle').textContent = id ? 'Edit meeting / change timing' : 'New meeting'; $('mDelete').classList.toggle('hidden', !id);
+    $('mDlgTitle').textContent = id ? 'Edit meeting / change timing' : 'New meeting'; $('mDelete').classList.toggle('hidden', !id || pmode());
     mDlg.showModal();
   }
   $('btnNewMeeting').onclick = () => openMeeting(null);
@@ -116,7 +119,7 @@
       retimed = editing.date !== o.date || editing.time !== o.time || (editing.dur || 60) !== o.dur;
       if (retimed) (editing.timeHistory = editing.timeHistory || []).push({ date: editing.date, time: editing.time, dur: editing.dur, at: Date.now() });
       m = Object.assign(editing, o);
-    } else { m = Object.assign({ id: Store.uid(), current: 0, polls: [], qa: [], quizzes: [], invitees: [], present: [], sent: {} }, o); S().meetings.push(m); }
+    } else { m = Object.assign({ id: Store.uid(), ownerCode: ME ? ME.code : '', current: 0, polls: [], qa: [], quizzes: [], invitees: [], present: [], sent: {} }, o); S().meetings.push(m); }
     Store.save(); mDlg.close(); renderMeetings();
     if (cur === m.id) { renderLive(); pushLive(); }
     if (retimed) {
@@ -760,7 +763,7 @@
   };
 
   /* ================= SETTINGS ================= */
-  function renderSettings() { const s = S().settings; $('sPresenter').value = s.presenter || ''; $('sHeading').value = s.heading || ''; $('sBrand').value = s.brand || ''; $('sCc').value = s.cc || '91'; $('sSecret').value = s.secret || ''; $('sUrl').value = Store.conn.url || ''; $('sKey').value = Store.conn.key || ''; }
+  function renderSettings() { renderCodes(); const s = S().settings; $('sPresenter').value = s.presenter || ''; $('sHeading').value = s.heading || ''; $('sBrand').value = s.brand || ''; $('sCc').value = s.cc || '91'; $('sSecret').value = s.secret || ''; $('sUrl').value = Store.conn.url || ''; $('sKey').value = Store.conn.key || ''; }
   $('sSave').onclick = () => { Object.assign(S().settings, { presenter: $('sPresenter').value.trim(), heading: $('sHeading').value.trim(), brand: $('sBrand').value.trim() || 'KNPL · Kerala Namboodiris Premier League', cc: $('sCc').value.trim() || '91' }); Store.save(); toast('Saved.'); };
   $('sSecretSave').onclick = () => { S().settings.secret = $('sSecret').value.trim(); Store.save(); toast('Saved – the AI will never reveal these.'); };
   $('sConnect').onclick = async () => { Store.setConn({ url: $('sUrl').value.trim(), key: $('sKey').value.trim() }); $('sMsg').textContent = 'Connecting…'; try { const o = await Store.call('ping'); $('sMsg').innerHTML = `<span class="ok">Connected – ${esc(o.account)}${o.ai ? ' · AI ready' : ' · AI key missing'}</span>`; await Store.pull(); await Store.push(); loadContacts(); } catch (e) { $('sMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; } };
@@ -773,11 +776,59 @@
   $('sExport').onclick = () => Docs.download(new Blob([JSON.stringify(S(), null, 1)], { type: 'application/json' }), `knpl-meeting-desk-backup-${today()}.json`);
   $('sImport').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if (confirm('Replace all data with this backup?')) { Store.replace(d); ensure(); show('meetings'); } } catch (err) { toast('Not a valid backup.'); } }; r.readAsText(f); };
 
+  /* ================= PRESENTER CODES (admin) ================= */
+  let codes = [];
+  function renderCodes() {
+    $('cNames').innerHTML = S().contacts.map(c => `<option value="${esc(c.name)}">`).join('');
+    $('cList').innerHTML = codes.length ? codes.slice().reverse().map(c => `<div class="c-row ${c.active ? '' : 'off'}"><div><b>${esc(c.name)}</b><small class="muted"> ${esc(c.role)}${c.active ? '' : ' · switched off'}</small></div><span class="c-code">${esc(c.code)}</span>
+      <span class="c-act"><button class="btn sm" data-csend="${c.code}">📲 Send</button><button class="btn sm" data-ctog="${c.code}">${c.active ? 'Switch off' : 'Switch on'}</button><button class="btn sm" data-cdel="${c.code}">✕</button></span></div>`).join('')
+      : '<p class="muted small">No codes yet.</p>';
+  }
+  async function loadCodes(op) { if (!Store.conn.url || !Store.conn.key) return; try { const o = await Store.call(op ? 'codeSave' : 'codes', op || {}); codes = o.list || []; renderCodes(); } catch (e) { toast(e.message, 4000); } }
+  $('cMake').onclick = async () => {
+    const name = $('cName').value.trim(); if (name.length < 2) return toast('Type the presenter\'s name.');
+    const c = S().contacts.find(x => x.name.toLowerCase() === name.toLowerCase());
+    await loadCodes({ name, role: $('cRole').value, contactId: c ? c.id : '' }); $('cName').value = ''; toast('Code made ✓ – press 📲 Send to share it.');
+  };
+  $('cList').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.ctog) loadCodes({ toggle: b.dataset.ctog });
+    if (b.dataset.cdel && confirm('Delete this code? The presenter will be signed out.')) loadCodes({ remove: b.dataset.cdel });
+    if (b.dataset.csend) {
+      const c = codes.find(x => x.code === b.dataset.csend), k = S().contacts.find(x => x.id === c.contactId || x.name.toLowerCase() === c.name.toLowerCase());
+      const text = [`*🎤 KNPL Meeting Desk – ${c.role} access*`, '', `Dear ${first(c.name)}, you can now run your KNPL meetings from the Meeting Desk.`, `പ്രിയ ${first(c.name)}, ഇനി KNPL മീറ്റിംഗുകൾ Meeting Desk വഴി നടത്താം.`,
+        `Open the link and enter your code: *${c.code}*`, `ലിങ്ക് തുറന്ന് ഈ കോഡ് നൽകുക: *${c.code}*`, '🔗 ' + base() + 'index.html', '', 'Please keep this code to yourself.', 'ഈ കോഡ് മറ്റാരുമായും പങ്കിടരുത്.', '', 'With Regards,', 'Team KNPL'].join('\n');
+      window.open((k ? `https://wa.me/${Docs.phoneFull(k.whatsapp)}` : 'https://wa.me/') + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
+    }
+  };
+
+  /* ================= SIGN IN WITH A CODE ================= */
+  function applyMe() {
+    document.body.classList.toggle('pmode', pmode());
+    $('meRole').classList.toggle('hidden', pmode()); $('meBadge').classList.toggle('hidden', !pmode());
+    if (ME) $('meBadge').innerHTML = `${ME.role === 'Moderator' ? '🛡' : '🎤'} ${esc(first(ME.name))} <button class="linkish" id="signOut">Sign out</button>`;
+    if (ME) $('signOut').onclick = () => { if (!confirm('Sign out of the Meeting Desk on this device?')) return; Store.setConn({ url: Store.conn.url, key: '', code: '' }); localStorage.removeItem('knpl.md.data.v1'); location.reload(); };
+  }
+  function showGate(on) { $('gate').classList.toggle('hidden', !on); if (on) setTimeout(() => $('gateCode').focus(), 50); }
+  $('gateGo').onclick = async () => {
+    const code = $('gateCode').value.replace(/\D/g, ''); if (code.length !== 6) { $('gateErr').textContent = 'Enter the 6-digit code.'; return; }
+    $('gateGo').disabled = true; $('gateErr').textContent = '';
+    const url = Store.conn.url || window.TD_BACKEND;
+    Store.setConn({ url, key: '', code });
+    try { const o = await Store.call('codeMe'); ME = o.me; try { localStorage.setItem('knpl.md.me', ME.role); } catch (e) {} showGate(false); applyMe(); await Store.pull(); ensure(); loadContacts(); show('meetings'); toast(`Welcome, ${first(ME.name)} 🙏`); }
+    catch (e) { Store.setConn({ url, key: '', code: '' }); $('gateErr').textContent = e.message; } finally { $('gateGo').disabled = false; }
+  };
+  $('gateCode').onkeydown = e => { if (e.key === 'Enter') $('gateGo').click(); };
+  $('gateAdmin').onclick = () => { showGate(false); show('settings'); toast('Paste the Web App URL and the secret key, then Save & connect.', 5000); };
+
   /* ================= BOOT ================= */
   (async () => {
     const hm = location.hash.match(/mod=([^&]+)/);
     if (hm) { try { const o = JSON.parse(atob(decodeURIComponent(hm[1]))); Store.setConn({ url: o.u, key: o.k }); localStorage.setItem('knpl.md.me', 'Moderator'); $('meRole').value = 'Moderator'; } catch (e) {} history.replaceState(null, '', location.pathname); }
-    await Store.init(); ensure(); loadContacts();
+    await Store.init(); ensure();
+    if (Store.conn.code && !Store.conn.key) { try { const o = await Store.call('codeMe'); ME = o.me; } catch (e) { Store.setConn({ url: Store.conn.url, key: '', code: '' }); } }
+    applyMe(); loadContacts(); loadCodes();
+    if (!Store.conn.key && !Store.conn.code) showGate(true);
     Store.onRemote(() => { ensure(); const v = document.body.dataset.view; if (v === 'meetings') renderMeetings(); if (v === 'live' && cur) renderLive(); });
     setInterval(() => { if (Date.now() - lastTyping > 8000 && !document.querySelector('dialog[open]') && !document.hidden) Store.pull(); }, 25000);
     let v = 'meetings'; try { v = sessionStorage.getItem('knpl.md.view') || 'meetings'; } catch (e) {}
