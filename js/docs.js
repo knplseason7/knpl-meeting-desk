@@ -6,7 +6,10 @@ const Docs = (() => {
   const FONT = "Inter, 'Noto Sans Malayalam', sans-serif";
   const TEAL = '#0b1f3a', INK = '#1d2430', MUTED = '#6b7484', LINE = '#d9dee5';
 
+  const LOGO = new Image(); LOGO.src = 'img/knpl-logo-128.png';
+  const logoReady = () => LOGO.complete && LOGO.naturalWidth ? Promise.resolve() : new Promise(r => { LOGO.onload = r; LOGO.onerror = r; setTimeout(r, 3000); });
   async function fontsReady() {
+    await logoReady();
     try {
       await Promise.all([
         document.fonts.load(`500 20px Inter`), document.fonts.load(`700 20px Inter`),
@@ -74,7 +77,8 @@ const Docs = (() => {
       ctx.fillStyle = TEAL; ctx.fillRect(0, 0, PW, 14);
       ctx.textBaseline = 'alphabetic';
       ctx.font = `600 20px ${FONT}`; ctx.fillStyle = TEAL;
-      ctx.fillText(S.brand || 'KNPL · Kerala Namboodiris Premier League', M, 58);
+      const lx = LOGO.naturalWidth ? 52 : 0; if (lx) ctx.drawImage(LOGO, M, 24, 44, 44);
+      ctx.fillText(S.brand || 'KNPL · Kerala Namboodiris Premier League', M + lx, 58);
       if (opts.headRight) { ctx.font = `400 20px ${FONT}`; ctx.fillStyle = MUTED; const w = ctx.measureText(opts.headRight).width; ctx.fillText(opts.headRight, PW - M - w, 58); }
       ctx.fillStyle = LINE; ctx.fillRect(M, 74, CW, 2);
       y = 120; pages.push(c);

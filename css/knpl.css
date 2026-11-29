@@ -382,3 +382,6 @@ body.join{background:#f8efe0 linear-gradient(180deg,#0b1f3a 0,#163a6b 150px,#fbf
 .pf-ack{display:flex !important;flex-direction:row !important;gap:10px;align-items:flex-start;background:#fff8e6;border-radius:12px;padding:10px;font-size:14px;line-height:1.5}
 .pf-ack input{margin-top:4px;width:20px;height:20px;flex:none}
 .pf-card{margin-top:64px}
+img.knpl-mark.logo{background:#fff;padding:0;object-fit:contain;box-shadow:0 0 0 2px var(--gold),0 4px 12px rgba(11,31,58,.3)}
+img.knpl-mark.logo.big{width:64px;height:64px}
+.j-head img.knpl-mark.logo{width:48px;height:48px}
