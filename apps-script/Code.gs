@@ -12,7 +12,7 @@ const FILES_FOLDER = 'KNPL Meeting Desk Files';
 const OLD_FOLDER = 'Old rule versions';
 const DEFAULT_MODEL = 'gemini-3.6-flash';
 const SHEETS = {
-  Contacts: ['id', 'name', 'whatsapp', 'role', 'team', 'notes', 'added', 'source'],
+  Contacts: ['id', 'name', 'whatsapp', 'role', 'team', 'notes', 'added', 'source', 'regId', 'email', 'emailAck', 'photo', 'photoSrc'],
   Checkins: ['meetingId', 'contactId', 'name', 'role', 'team', 'whatsapp', 'deviceId', 'time'],
   Votes: ['meetingId', 'pollId', 'option', 'name', 'deviceId', 'time'],
   QuizAnswers: ['meetingId', 'quizId', 'deviceId', 'contactId', 'name', 'answers', 'score', 'total', 'time']
@@ -39,7 +39,7 @@ function setup() {
 function doGet() { return ContentService.createTextOutput('KNPL Meeting Desk backend is running.'); }
 
 const PRESENTER = ['ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
-  'logAdd', 'contacts', 'contactsSave', 'contactDelete', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide'];
+  'logAdd', 'syncPhotos', 'contacts', 'contactsSave', 'contactDelete', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide'];
 function doPost(e) {
   let req = {};
   try {
@@ -74,7 +74,10 @@ function doPost(e) {
       quizGen: () => quizGen(req),
       explain: () => explain(req),
       guide: () => guide(req),
+      syncPhotos: () => syncPhotos(),
       // public (members' phones)
+      profile: () => profile(req),
+      profileSave: () => profileSave(req),
       mstate: () => mstate(req),
       who: () => who(req),
       checkin: () => checkin(req),
@@ -97,7 +100,10 @@ function ss() { const id = PropertiesService.getScriptProperties().getProperty('
 function sheet(name) { const s = ss(); return s.getSheetByName(name) || s.insertSheet(name); }
 function headed(name) {
   const sh = sheet(name), head = SHEETS[name];
-  if (head && sh.getLastRow() === 0) { sh.appendRow(head); sh.setFrozenRows(1); sh.getRange(1, 1, 1, head.length).setFontWeight('bold').setBackground('#0b1f3a').setFontColor('#ffffff'); }
+  if (!head) return sh;
+  const paint = () => { sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#0b1f3a').setFontColor('#ffffff'); sh.setFrozenRows(1); };
+  if (sh.getLastRow() === 0) paint();
+  else if (sh.getLastColumn && sh.getLastColumn() < head.length) paint(); // new columns added in an update
   return sh;
 }
 function rows(name) { const sh = headed(name), n = sh.getLastRow(), w = SHEETS[name].length; return n < 2 ? [] : sh.getRange(2, 1, n - 1, w).getValues(); }
@@ -120,24 +126,35 @@ function cput(k, v, s) { cache().put(k, JSON.stringify(v), s || 21600); }
 const digits = s => String(s || '').replace(/\D/g, '');
 const last10 = s => digits(s).slice(-10);
 function fullPhone(s) { const d = digits(s); return d.length === 10 ? '91' + d : d; }
-function listContacts() {
-  return rows('Contacts').filter(r => r[0]).map(r => ({ id: String(r[0]), name: r[1], whatsapp: String(r[2]), role: r[3], team: r[4], notes: r[5], added: r[6] instanceof Date ? r[6].getTime() : r[6], source: r[7] }));
+const C = { id: 0, name: 1, whatsapp: 2, role: 3, team: 4, notes: 5, added: 6, source: 7, regId: 8, email: 9, emailAck: 10, photo: 11, photoSrc: 12 };
+function toContact(r) {
+  const t = v => v instanceof Date ? v.getTime() : v;
+  return { id: String(r[C.id]), name: r[C.name], whatsapp: String(r[C.whatsapp]), role: r[C.role], team: r[C.team], notes: r[C.notes], added: t(r[C.added]), source: r[C.source],
+    regId: r[C.regId] || '', email: r[C.email] || '', emailAck: t(r[C.emailAck]) || '', photo: r[C.photo] || '', photoSrc: r[C.photoSrc] || '' };
 }
+function listContacts() { return rows('Contacts').filter(r => r[0]).map(toContact); }
 function saveContacts(list) {
   return locked(() => {
-    const sh = headed('Contacts'); const data = rows('Contacts'); const byId = {}, byPh = {};
-    data.forEach((r, i) => { byId[String(r[0])] = i; if (r[2]) byPh[last10(r[2])] = i; });
+    const sh = headed('Contacts'); const data = rows('Contacts'); const W = SHEETS.Contacts.length;
+    const idx = {}, byPh = {}; data.forEach((r, i) => { idx[String(r[0])] = i; if (r[2]) byPh[last10(r[2])] = i; });
     const appends = [];
     list.forEach(c => {
       const name = String(c.name || '').trim().slice(0, 80), ph = fullPhone(c.whatsapp);
       if (name.length < 2 || ph.length < 10) return;
-      let i = c.id && byId[c.id] != null ? byId[c.id] : byPh[last10(ph)];
-      const row = [c.id || Utilities.getUuid().slice(0, 8), name, ph, String(c.role || '').slice(0, 60), String(c.team || '').slice(0, 60), String(c.notes || '').slice(0, 200), new Date(), c.source || 'Desk'];
-      if (i != null) { row[0] = data[i][0]; row[6] = data[i][6] || new Date(); row[7] = data[i][7] || row[7]; data[i] = row; sh.getRange(i + 2, 1, 1, row.length).setValues([row]); }
-      else { appends.push(row); byPh[last10(ph)] = -1; }
+      const i = c.id && idx[c.id] != null ? idx[c.id] : byPh[last10(ph)];
+      const old = i != null ? (i >= 0 ? data[i] : appends[-i - 1]) : null;
+      const row = old ? old.slice() : new Array(W).fill('');
+      while (row.length < W) row.push('');
+      if (!old) { row[C.id] = c.id || Utilities.getUuid().slice(0, 8); row[C.added] = new Date(); row[C.source] = c.source || 'Desk'; }
+      row[C.name] = name; row[C.whatsapp] = ph;
+      ['role', 'team', 'notes', 'regId', 'photoSrc'].forEach(k => { if (c[k] != null) row[C[k]] = String(c[k]).slice(0, 300); });
+      if (c.email != null && String(c.email).trim() !== String(row[C.email] || '')) { row[C.email] = String(c.email).trim().toLowerCase().slice(0, 120); row[C.emailAck] = ''; }
+      if (c.photoSrc != null && c.photoSrc !== (old ? old[C.photoSrc] : '')) row[C.photo] = '';
+      if (old && i >= 0) { data[i] = row; sh.getRange(i + 2, 1, 1, W).setValues([row]); }
+      else if (old) appends[-i - 1] = row;
+      else { appends.push(row); byPh[last10(ph)] = -appends.length; }
     });
-    if (appends.length) sh.getRange(sh.getLastRow() + 1, 1, appends.length, appends[0].length).setValues(appends);
-    cache().remove('contacts_idx');
+    if (appends.length) sh.getRange(sh.getLastRow() + 1, 1, appends.length, W).setValues(appends);
     return listContacts();
   });
 }
@@ -200,10 +217,52 @@ function pulse(req) {
 
 /* who is this? (personal link or WhatsApp number) */
 function who(req) {
-  if (!getLive(req.meetingId) && !meetingExists(req.meetingId)) throw new Error('Meeting not found. Please use the link from the KNPL group.');
+  if (req.meetingId !== '_profile' && !getLive(req.meetingId) && !meetingExists(req.meetingId)) throw new Error('Meeting not found. Please use the link from the KNPL group.');
   const c = findContact(req.c, req.phone);
-  return c ? { found: true, contact: { id: c.id, name: c.name, role: c.role, team: c.team } } : { found: false };
+  return c ? { found: true, contact: pub(c) } : { found: false };
 }
+const maskEmail = e => e ? e.replace(/^(.)(.*)(@.*)$/, (m, a, b, d) => a + '*'.repeat(Math.min(6, b.length)) + d) : '';
+function pub(c) { return { id: c.id, name: c.name, role: c.role, team: c.team, regId: c.regId || '', photo: c.photo || '', email: maskEmail(c.email), emailAck: !!c.emailAck }; }
+
+/* attendee profile: the member sets the mail ID used for all KNPL meetings */
+function profile(req) {
+  const c = findContact(req.c, null); if (!c) throw new Error('This link is not valid. Please ask the KNPL committee for your link.');
+  return { contact: pub(c) };
+}
+function profileSave(req) {
+  const c = findContact(req.c, null); if (!c) throw new Error('This link is not valid.');
+  if (digits(req.last4).slice(-4) !== last10(c.whatsapp).slice(-4) || digits(req.last4).length !== 4) throw new Error('The last 4 digits do not match your registered WhatsApp number.');
+  const email = String(req.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email)) throw new Error('Please enter a valid mail ID.');
+  if (!req.ack) throw new Error('Please tick the acknowledgement.');
+  locked(() => {
+    const sh = headed('Contacts'); const data = rows('Contacts');
+    const i = data.findIndex(r => String(r[0]) === c.id); if (i < 0) throw new Error('Not found.');
+    sh.getRange(i + 2, C.email + 1, 1, 2).setValues([[email, new Date()]]);
+  });
+  return { contact: pub(Object.assign(c, { email, emailAck: Date.now() })) };
+}
+
+/* photos: make small public thumbnails from the registration photos (run from the Desk) */
+function syncPhotos() {
+  const folder = folderByName('Photos', folderByName(FILES_FOLDER)); const start = Date.now();
+  const data = rows('Contacts'); const sh = headed('Contacts'); let done = 0, failed = [], left = 0;
+  for (let i = 0; i < data.length; i++) {
+    const r = data[i]; const src = String(r[C.photoSrc] || ''); if (!src || r[C.photo]) continue;
+    if (Date.now() - start > 250000) { left++; continue; }
+    const m = src.match(/[-\w]{25,}/); if (!m) { failed.push(r[C.name]); continue; }
+    try {
+      const f = DriveApp.getFileById(m[0]); let blob = f.getThumbnail();
+      if (!blob) { if (f.getSize() > 1500000) throw new Error('large'); blob = f.getBlob(); }
+      const t = folder.createFile(blob.setName((r[C.regId] || r[C.id]) + '.png'));
+      t.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      const url = 'https://lh3.googleusercontent.com/d/' + t.getId() + '=w240';
+      sh.getRange(i + 2, C.photo + 1).setValue(url); done++;
+    } catch (e) { failed.push(r[C.name]); }
+  }
+  return { done, failed, left };
+}
+
 function checkin(req) {
   if (!getLive(req.meetingId) && !meetingExists(req.meetingId)) throw new Error('Meeting not found. Please use the link from the KNPL group.');
   let c = findContact(req.contactId, req.phone);
@@ -220,7 +279,7 @@ function checkin(req) {
     }
     sh.appendRow([req.meetingId, c.id, c.name, c.role, c.team || '', c.whatsapp, String(req.deviceId || '').slice(0, 60), new Date()]);
   });
-  return { contact: { id: c.id, name: c.name, role: c.role, team: c.team } };
+  return { contact: pub(c) };
 }
 function listCheckins(id) {
   return rows('Checkins').filter(r => r[0] === id).map(r => ({ contactId: String(r[1]), name: r[2], role: r[3], team: r[4], whatsapp: String(r[5]), dev: r[6], at: r[7] instanceof Date ? r[7].getTime() : r[7] }));
@@ -325,9 +384,11 @@ function createMeet(req) {
     start: { dateTime: req.date + 'T' + p2(h) + ':' + p2(m) + ':00', timeZone: 'Asia/Kolkata' },
     end: { dateTime: req.date + 'T' + p2(Math.floor(end / 60) % 24) + ':' + p2(end % 60) + ':00', timeZone: 'Asia/Kolkata' },
     reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 15 }] } };
+  if (req.guests) { ev.attendees = req.guests.filter(e => /@/.test(e)).map(e => ({ email: e })); ev.guestsCanSeeOtherGuests = false; ev.guestsCanInviteOthers = false; }
+  const opt = { conferenceDataVersion: 1, sendUpdates: req.guests && req.guests.length ? 'all' : 'none' };
   let res = null;
-  if (req.eventId) { try { const old = Calendar.Events.get('primary', req.eventId); if (old && old.hangoutLink && old.status !== 'cancelled') res = Calendar.Events.patch(ev, 'primary', req.eventId, { conferenceDataVersion: 1 }); } catch (e) {} }
-  if (!res) { ev.conferenceData = { createRequest: { requestId: Utilities.getUuid(), conferenceSolutionKey: { type: 'hangoutsMeet' } } }; res = Calendar.Events.insert(ev, 'primary', { conferenceDataVersion: 1 }); }
+  if (req.eventId) { try { const old = Calendar.Events.get('primary', req.eventId); if (old && old.hangoutLink && old.status !== 'cancelled') res = Calendar.Events.patch(ev, 'primary', req.eventId, opt); } catch (e) {} }
+  if (!res) { ev.conferenceData = { createRequest: { requestId: Utilities.getUuid(), conferenceSolutionKey: { type: 'hangoutsMeet' } } }; res = Calendar.Events.insert(ev, 'primary', opt); }
   let link = res.hangoutLink; for (let i = 0; !link && i < 5; i++) { Utilities.sleep(1500); link = Calendar.Events.get('primary', res.id).hangoutLink; }
   if (!link) throw new Error('Calendar did not return a Meet link. Try again.');
   return { meet: link, eventId: res.id };

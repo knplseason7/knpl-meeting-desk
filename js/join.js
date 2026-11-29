@@ -27,7 +27,7 @@
   $('fRole').onchange = () => $('fTeamL').classList.toggle('hidden', !teamNeeded()); $('fRole').onchange();
   let found = null;
   const step = s => { $('jConfirm').classList.toggle('hidden', s !== 'confirm'); $('jPhoneStep').classList.toggle('hidden', s !== 'phone'); $('jNewStep').classList.toggle('hidden', s !== 'new'); $('fErr').textContent = ''; };
-  function showConfirm(c) { found = c; $('jWhoName').textContent = c.name; $('jWhoRole').textContent = [c.role, c.team].filter(Boolean).join(' · '); step('confirm'); }
+  function showConfirm(c) { found = c; $('jWhoPhoto').innerHTML = c.photo ? `<img src="${esc(c.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''; $('jWhoName').textContent = c.name; $('jWhoRole').textContent = [c.role, c.team].filter(Boolean).join(' · '); step('confirm'); }
   $('fNext').onclick = async () => {
     const ph = $('fPhone').value.replace(/\D/g, ''); if (ph.length < 10) { $('fErr').textContent = 'Please enter your 10-digit WhatsApp number. · 10 അക്ക നമ്പർ നൽകുക.'; return; }
     $('fNext').disabled = true;
@@ -49,7 +49,9 @@
   };
   function showDone() {
     $('jIdent').classList.add('hidden'); $('jDone').classList.remove('hidden'); $('jHand').classList.remove('hidden');
-    $('jHello').textContent = `Namaskaram, ${first(me.name)}!`; $('jAv').textContent = ICON[me.role] || '🙂';
+    $('jHello').textContent = `Namaskaram, ${first(me.name)}!`;
+    if (me.photo) $('jAv').innerHTML = `<img src="${esc(me.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.textContent='${ICON[me.role] || '🙂'}'">`; else $('jAv').textContent = ICON[me.role] || '🙂';
+    $('jMail').innerHTML = me.emailAck ? `📧 Join Meet with <b>${esc(me.email)}</b>` : `<a href="profile.html?c=${encodeURIComponent(me.id)}">📧 Add your meeting mail ID ›</a>`;
   }
 
   /* ---------- live state ---------- */
@@ -60,6 +62,8 @@
       if (!s) { $('jWhen').textContent = 'Meeting not found. Please use the link from the KNPL group.'; return; }
       last = o;
       $('jHeading').textContent = s.heading || 'Kerala Namboodiris Premier League'; $('jTitle').textContent = s.title; document.title = 'KNPL – ' + s.title;
+      if (/^\d{4}-\d\d-\d\d$/.test(s.date || '')) { const [y, mo, d] = s.date.split('-').map(Number); s.date = new Date(y, mo - 1, d).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
+      if (/^\d\d:\d\d$/.test(s.time || '')) { let [h, mi] = s.time.split(':').map(Number); s.time = `${h % 12 || 12}:${String(mi).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`; }
       $('jWhen').textContent = [s.date, s.time].filter(Boolean).join(' · ');
       if (s.meet) { $('jMeet').href = s.meet; $('jMeet').classList.remove('hidden'); }
       $('jAgenda').innerHTML = (s.agenda || []).map((a, i) => `<li class="${!s.notStarted && i === s.current ? 'now' : !s.notStarted && i < s.current ? 'done' : ''}">${esc(a)}${!s.notStarted && i === s.current ? ' <span class="live-tag">NOW</span>' : ''}</li>`).join('');

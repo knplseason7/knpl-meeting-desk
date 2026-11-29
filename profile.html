@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1f3a">
+<title>My KNPL meeting profile</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/base.css?v=3">
+<link rel="stylesheet" href="css/knpl.css?v=4">
+</head>
+<body class="join profile">
+<header class="j-head">
+  <div class="knpl-mark">KNPL</div>
+  <div class="j-ht"><div class="j-brand">Kerala Namboodiris Premier League</div><div class="j-title">My KNPL meeting profile</div><div class="j-when">എന്റെ KNPL മീറ്റിംഗ് പ്രൊഫൈൽ</div></div>
+</header>
+<main class="j-main">
+  <section class="card j-card pf-card" id="pfCard">
+    <div class="pf-photo" id="pfPhoto"><span class="pf-ini" id="pfIni">🙏</span></div>
+    <h2 id="pfName">Loading…</h2>
+    <div class="pf-meta" id="pfMeta"></div>
+  </section>
+
+  <section class="card j-card hidden" id="pfFind">
+    <p class="small muted">Enter your registered WhatsApp number. · രജിസ്റ്റർ ചെയ്ത വാട്ട്സ്ആപ്പ് നമ്പർ നൽകുക.</p>
+    <label>WhatsApp number<input id="pfPhone" inputmode="tel" placeholder="10-digit number"></label>
+    <button class="btn gold big-btn" id="pfFindGo">Continue ›</button>
+  </section>
+
+  <section class="card j-card hidden" id="pfDone">
+    <div class="pf-ok">✅</div>
+    <h2 id="pfDoneT">Thank you!</h2>
+    <p id="pfDoneMail"></p>
+    <p class="small muted">All KNPL meeting invitations will come to this mail ID. Join Google Meet with this account and you will get in without waiting.<br><span class="ml">എല്ലാ KNPL മീറ്റിംഗ് ക്ഷണങ്ങളും ഈ മെയിലിൽ ലഭിക്കും. ഈ അക്കൗണ്ടിൽ Google Meet-ൽ ചേർന്നാൽ കാത്തുനിൽക്കാതെ പ്രവേശിക്കാം.</span></p>
+    <button class="btn ghost big-btn" id="pfChange">Change mail ID</button>
+  </section>
+
+  <section class="card j-card hidden" id="pfForm">
+    <h3>Your mail ID for KNPL meetings</h3>
+    <p class="small muted">Use the Google account (Gmail) you will join Google Meet with.<br><span class="ml">Google Meet-ൽ ചേരാൻ ഉപയോഗിക്കുന്ന Gmail ഐഡി നൽകുക.</span></p>
+    <label>Mail ID · മെയിൽ ഐഡി<input id="pfEmail" type="email" inputmode="email" autocomplete="email" placeholder="yourname@gmail.com"></label>
+    <label id="pfL4L">Last 4 digits of your WhatsApp number · വാട്ട്സ്ആപ്പ് നമ്പറിന്റെ അവസാന 4 അക്കം<input id="pfL4" inputmode="numeric" maxlength="4" placeholder="••••"></label>
+    <label class="pf-ack"><input type="checkbox" id="pfAck"><span>I confirm that I will attend all KNPL meetings, present and future, using this mail ID.<br><span class="ml">നിലവിലുള്ളതും ഭാവിയിലുള്ളതുമായ എല്ലാ KNPL മീറ്റിംഗുകളിലും ഈ മെയിൽ ഐഡി ഉപയോഗിച്ച് പങ്കെടുക്കുമെന്ന് ഞാൻ ഉറപ്പുനൽകുന്നു.</span></span></label>
+    <button class="btn gold big-btn" id="pfSave">✅ Save &amp; confirm</button>
+    <p class="err small" id="pfErr"></p>
+  </section>
+  <p class="love">Team KNPL · ടീം സമം, കളി കേമം</p>
+</main>
+<div id="toast" class="toast"></div>
+<script src="js/config.js?v=3"></script>
+<script src="js/profile.js?v=3"></script>
+</body>
+</html>

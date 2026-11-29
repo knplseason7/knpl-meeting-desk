@@ -8,8 +8,8 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/base.css?v=2">
-<link rel="stylesheet" href="css/knpl.css?v=2">
+<link rel="stylesheet" href="css/base.css?v=3">
+<link rel="stylesheet" href="css/knpl.css?v=4">
 </head>
 <body class="console">
 
@@ -190,10 +190,11 @@
     <div class="k-hero small">
       <div><div class="k-eyebrow">Attendee directory</div><h1>People</h1>
       <p>Everyone you invite to KNPL meetings – saved in the KNPL Sheet (tab <b>Contacts</b>). People who check in with a new number are added automatically.</p></div>
-      <div class="row-gap wrap"><button class="btn gold" id="pAdd">+ Add person</button><button class="btn" id="pImport">Paste a list</button></div>
+      <div class="row-gap wrap"><label class="btn gold file">⬆ Import Excel<input type="file" id="pXlsx" accept=".xlsx,.xls,.csv" hidden></label><button class="btn" id="pAdd">+ Add person</button><button class="btn" id="pImport">Paste a list</button></div>
     </div>
+    <div class="p-stats" id="pStats"></div>
     <div class="p-tools">
-      <input id="pSearch" placeholder="🔍 Search name, number or team">
+      <div class="row-gap wrap"><input id="pSearch" placeholder="🔍 Search name, Reg ID, number or team"><button class="btn" id="pAskMail">📧 Ask for mail IDs</button><button class="btn" id="pPhotos">🖼 Load photos</button></div>
       <div id="pRoles" class="chips"></div>
     </div>
     <div id="pList" class="table-wrap"></div>
@@ -303,6 +304,7 @@
           <button type="button" data-t="remind">Reminder</button>
           <button type="button" data-t="checkin">Check-in link</button>
           <button type="button" data-t="guide">Guide</button>
+          <button type="button" data-t="profile">📧 Mail ID update</button>
         </div>
         <textarea id="shText" rows="14" class="mom-text"></textarea>
         <p class="muted small"><b>{name}</b> becomes each person's first name; their personal check-in link is added automatically when sent one by one.</p>
@@ -331,6 +333,10 @@
     <label>WhatsApp number*<input name="whatsapp" required inputmode="tel" placeholder="10-digit number"></label>
     <label>Role*<select name="role" id="pRole"></select></label>
     <label>Team<select name="team" id="pTeam"></select></label>
+    <label>Reg ID<input name="regId" placeholder="KNPL7-0000"></label>
+    <label>Meeting mail ID<input name="email" type="email" placeholder="Set by the member through their profile link"></label>
+    <p class="small muted" id="pAck"></p>
+    <label>Photo link (Drive)<input name="photoSrc" placeholder="https://drive.google.com/file/d/…"></label>
     <label>Notes<input name="notes" placeholder="optional"></label>
     <div class="dlg-actions"><button type="button" class="btn danger hidden" id="pDelete">Delete</button><span class="grow"></span><button type="button" class="btn" id="pCancel">Cancel</button><button class="btn primary">Save</button></div>
   </form>
@@ -387,9 +393,10 @@
 <div id="toast" class="toast"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="js/config.js?v=3"></script>
-<script src="js/store.js?v=2"></script>
-<script src="js/docs.js?v=2"></script>
-<script src="js/console.js?v=2"></script>
+<script src="js/store.js?v=3"></script>
+<script src="js/docs.js?v=3"></script>
+<script src="js/console.js?v=3"></script>
 </body>
 </html>

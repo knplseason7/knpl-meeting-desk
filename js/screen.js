@@ -61,7 +61,7 @@
     }
     if (scene === 'attendance') {
       const ppl = d.people || []; $('tCount').textContent = ppl.length;
-      $('tGrid').innerHTML = ppl.map(p => `<div class="att-chip"><span class="ic">${ICON[p.role] || '🙂'}</span><div><b>${esc(p.name)}</b><small>${esc(p.team || p.role || '')}</small></div></div>`).join('');
+      $('tGrid').innerHTML = ppl.map(p => `<div class="att-chip">${p.photo ? `<img class="ph" src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=ic>${ICON[p.role] || '🙂'}</span>'">` : `<span class="ic">${ICON[p.role] || '🙂'}</span>`}<div><b>${esc(p.name)}</b><small>${esc(p.team || p.role || '')}</small></div></div>`).join('');
     }
     if (scene === 'thanks') {
       $('kDec').innerHTML = (d.decisions || []).length ? '<div class="k-eyebrow gold">Key decisions</div><ul>' + d.decisions.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : '';

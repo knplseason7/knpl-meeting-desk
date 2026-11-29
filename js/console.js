@@ -15,6 +15,11 @@
   const base = () => location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
   const joinUrl = (m, c) => base() + 'join.html?m=' + encodeURIComponent(m.id) + (c ? '&c=' + encodeURIComponent(c) : '');
   const ROLES = window.KNPL_ROLES, ICON = window.KNPL_ROLE_ICON || {};
+  const initials = n => String(n || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  const driveThumb = u => { const m = String(u || '').match(/[-\w]{25,}/); return m ? 'https://lh3.googleusercontent.com/d/' + m[0] + '=w200' : ''; };
+  window.avFail = img => { const s = document.createElement('span'); s.className = img.className + ' ini'; s.textContent = img.dataset.i; img.replaceWith(s); };
+  const av = (c, cls) => { const src = c && (c.photo || driveThumb(c.photoSrc)); const i = esc(initials(c && c.name)); return src ? `<img class="av ${cls || ''}" src="${esc(src)}" data-i="${i}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="avFail(this)">` : `<span class="av ini ${cls || ''}">${i}</span>`; };
+  const titleCase = n => String(n || '').trim().replace(/\s+/g, ' ').split(' ').map(w => w.length <= 2 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1).toLowerCase()).join(' ');
   const myId = (() => { let v = sessionStorage.getItem('knpl.md.cid'); if (!v) { v = Math.random().toString(36).slice(2, 9); sessionStorage.setItem('knpl.md.cid', v); } return v; })();
   const meRole = () => $('meRole').value;
   function ensure() {
@@ -115,7 +120,7 @@
     Store.save(); mDlg.close(); renderMeetings();
     if (cur === m.id) { renderLive(); pushLive(); }
     if (retimed) {
-      if (m.eventId && Store.conn.url) { try { await Store.call('createMeet', { title: 'KNPL – ' + m.title, heading: m.heading, date: m.date, time: m.time, dur: m.dur, eventId: m.eventId }); toast('Calendar event updated to the new time.'); } catch (err) { toast('Calendar not updated: ' + err.message, 5000); } }
+      if (m.eventId && Store.conn.url) { try { await Store.call('createMeet', { title: 'KNPL – ' + m.title, heading: m.heading, date: m.date, time: m.time, dur: m.dur, eventId: m.eventId, guests: guestsOf(m) }); toast('Calendar event updated – invitees get the new time by mail.'); } catch (err) { toast('Calendar not updated: ' + err.message, 5000); } }
       openShare(m, 'update', true);
     } else toast(editing ? 'Meeting saved.' : 'Meeting created. Next: 🎥 Create Meet and 📲 Share the invitation.', 4500);
   };
@@ -124,7 +129,7 @@
   async function createMeet(m) {
     if (!Store.conn.url) { window.open('https://meet.google.com/new', '_blank', 'noopener'); const u = prompt('A new Google Meet opened. Paste its link here:'); if (u && /meet\.google\.com\//.test(u)) { m.meet = u.trim(); Store.save(); } return; }
     toast('Creating the Google Meet in the knplone calendar…');
-    try { const o = await Store.call('createMeet', { title: 'KNPL – ' + m.title, heading: m.heading, date: m.date, time: m.time, dur: m.dur, eventId: m.eventId }); m.meet = o.meet; m.eventId = o.eventId; Store.save(); toast('Meet link created ✓'); }
+    try { const g = guestsOf(m); const o = await Store.call('createMeet', { title: 'KNPL – ' + m.title, heading: m.heading, date: m.date, time: m.time, dur: m.dur, eventId: m.eventId, guests: g }); m.meet = o.meet; m.eventId = o.eventId; Store.save(); toast(`Meet link created ✓${g.length ? ` · invite mailed to ${g.length}` : ''}`); }
     catch (e) { toast('Could not create Meet: ' + e.message, 5000); }
   }
 
@@ -132,12 +137,14 @@
   let pFilter = 'All';
   const roleChips = (el, active, counts, extra) => { el.innerHTML = ['All', ...(extra || []), ...ROLES].map(r => `<button type="button" class="chip-b ${r === active ? 'on' : ''}" data-r="${esc(r)}">${ICON[r] ? ICON[r] + ' ' : ''}${esc(r)}${counts && counts[r] != null ? ` <i>${counts[r]}</i>` : ''}</button>`).join(''); };
   function renderPeople() {
-    const all = S().contacts, counts = { All: all.length }; all.forEach(c => counts[c.role] = (counts[c.role] || 0) + 1);
-    roleChips($('pRoles'), pFilter, counts);
+    const all = S().contacts, counts = { All: all.length, 'Mail ID pending': all.filter(c => !c.emailAck).length }; all.forEach(c => counts[c.role] = (counts[c.role] || 0) + 1);
+    roleChips($('pRoles'), pFilter, counts, ['Mail ID pending']);
+    const done = all.filter(c => c.emailAck).length, ph = all.filter(c => c.photo).length;
+    $('pStats').innerHTML = all.length ? `<div class="stat"><b>${all.length}</b><span>people</span></div><div class="stat ok"><b>${done}</b><span>mail ID confirmed</span></div><div class="stat warn"><b>${all.length - done}</b><span>mail ID pending</span></div><div class="stat"><b>${ph}</b><span>photos ready</span></div>` : '';
     const q = $('pSearch').value.trim().toLowerCase();
-    const list = all.filter(c => (pFilter === 'All' || c.role === pFilter) && (!q || `${c.name} ${c.whatsapp} ${c.team} ${c.role}`.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name));
-    $('pList').innerHTML = list.length ? `<table class="p-table"><thead><tr><th>Name</th><th>WhatsApp</th><th>Role</th><th>Team</th><th></th></tr></thead><tbody>${list.map(c => `<tr data-id="${c.id}"><td><b>${esc(c.name)}</b>${c.source === 'Self check-in' ? ' <span class="badge">new · self check-in</span>' : ''}</td><td>${esc(c.whatsapp)}</td><td>${ICON[c.role] || ''} ${esc(c.role)}</td><td>${esc(c.team || '')}</td><td><button class="btn sm" data-pedit="${c.id}">Edit</button></td></tr>`).join('')}</tbody></table>`
-      : `<div class="empty">${all.length ? 'No one matches.' : 'No people yet. Press <b>+ Add person</b> or <b>Paste a list</b>.'}</div>`;
+    const list = all.filter(c => (pFilter === 'All' || (pFilter === 'Mail ID pending' ? !c.emailAck : c.role === pFilter)) && (!q || `${c.name} ${c.regId} ${c.whatsapp} ${c.team} ${c.role} ${c.email}`.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name));
+    $('pList').innerHTML = list.length ? `<table class="p-table"><thead><tr><th></th><th>Name</th><th>WhatsApp</th><th>Role · Team</th><th>Meeting mail ID</th><th></th></tr></thead><tbody>${list.map(c => `<tr data-id="${c.id}"><td>${av(c)}</td><td><b>${esc(c.name)}</b>${c.regId ? `<small class="muted"> ${esc(c.regId)}</small>` : ''}${c.source === 'Self check-in' ? ' <span class="badge">self check-in</span>' : ''}</td><td>${esc(c.whatsapp)}</td><td>${ICON[c.role] || ''} ${esc(c.role)}${c.team ? `<small class="muted"><br>${esc(c.team)}</small>` : ''}</td><td>${c.emailAck ? `✅ ${esc(c.email)}<small class="muted"><br>confirmed ${new Date(c.emailAck).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</small>` : c.email ? `${esc(c.email)} <small class="muted">· not confirmed</small>` : '<span class="pend">⏳ pending</span>'}</td><td><button class="btn sm" data-pedit="${c.id}">Edit</button></td></tr>`).join('')}</tbody></table>`
+      : `<div class="empty">${all.length ? 'No one matches.' : 'No people yet. Press <b>⬆ Import Excel</b>, <b>+ Add person</b> or <b>Paste a list</b>.'}</div>`;
   }
   $('pRoles').onclick = e => { const b = e.target.closest('[data-r]'); if (b) { pFilter = b.dataset.r; renderPeople(); } };
   $('pSearch').oninput = renderPeople;
@@ -148,14 +155,15 @@
   $('impRole').innerHTML = ROLES.map(r => `<option ${r === 'Player' ? 'selected' : ''}>${r}</option>`).join('');
   function openPerson(id) {
     pEditing = id ? contact(id) : null; const c = pEditing || { role: 'Owner' };
-    ['name', 'whatsapp', 'role', 'team', 'notes'].forEach(k => pForm[k].value = c[k] || '');
+    ['name', 'whatsapp', 'role', 'team', 'notes', 'regId', 'email', 'photoSrc'].forEach(k => pForm[k].value = c[k] || '');
+    $('pAck').textContent = c.emailAck ? `✅ Confirmed by the member on ${new Date(c.emailAck).toLocaleString('en-IN')}` : c.id ? 'Not confirmed yet – send the 📧 Mail ID update message.' : '';
     $('pDlgTitle').textContent = id ? 'Edit person' : 'Add person'; $('pDelete').classList.toggle('hidden', !id); pDlg.showModal();
   }
   $('pAdd').onclick = () => openPerson(null);
   $('pCancel').onclick = () => pDlg.close();
   pForm.onsubmit = async e => {
     e.preventDefault();
-    const c = { id: pEditing ? pEditing.id : '', name: pForm.name.value.trim(), whatsapp: pForm.whatsapp.value.trim(), role: pForm.role.value, team: pForm.team.value, notes: pForm.notes.value.trim() };
+    const c = { id: pEditing ? pEditing.id : '', name: pForm.name.value.trim(), whatsapp: pForm.whatsapp.value.trim(), role: pForm.role.value, team: pForm.team.value, notes: pForm.notes.value.trim(), regId: pForm.regId.value.trim(), email: pForm.email.value.trim().toLowerCase(), photoSrc: pForm.photoSrc.value.trim() };
     if (last10(c.whatsapp).length !== 10) return toast('Enter a valid 10-digit WhatsApp number.');
     await saveContacts([c]); pDlg.close(); renderPeople(); toast('Saved ✓');
   };
@@ -172,7 +180,7 @@
     }
     list.forEach(c => {
       const ex = S().contacts.find(x => (c.id && x.id === c.id) || last10(x.whatsapp) === last10(c.whatsapp));
-      if (ex) Object.assign(ex, c, { id: ex.id }); else S().contacts.push(Object.assign({}, c, { id: Store.uid().slice(-8), source: 'Desk' }));
+      if (ex) { if (c.email != null && c.email !== ex.email) ex.emailAck = ''; Object.assign(ex, c, { id: ex.id }); } else S().contacts.push(Object.assign({}, c, { id: Store.uid().slice(-8), source: 'Desk' }));
     });
     Store.save();
   }
@@ -181,7 +189,7 @@
   $('pImport').onclick = () => { $('impText').value = ''; $('impMsg').textContent = ''; impDlg.showModal(); };
   $('impCancel').onclick = () => impDlg.close();
   const matchRole = s => { const t = String(s || '').toLowerCase().trim(); if (!t) return '';
-    return ROLES.find(r => r.toLowerCase() === t) || (/core/.test(t) && /owner/.test(t) ? 'Core Committee Member & Owner' : /core/.test(t) ? 'Core Committee Member' : /sub/.test(t) ? 'Sub Committee Member' : /help|assist/.test(t) ? 'Auction Helping Player' : /draft/.test(t) ? 'Drafted Player' : /owner/.test(t) ? 'Owner' : /player/.test(t) ? 'Player' : ''); };
+    return ROLES.find(r => r.toLowerCase() === t) || (/core/.test(t) && /owner/.test(t) ? 'Core Committee Member & Owner' : /core|commiit/.test(t) && /draft/.test(t) ? 'Core Committee Member & Drafted Player' : /sub/.test(t) && /draft/.test(t) ? 'Sub Committee Member & Drafted Player' : /commiit/.test(t) ? 'Core Committee Member' : /core/.test(t) ? 'Core Committee Member' : /sub/.test(t) ? 'Sub Committee Member' : /help|assist/.test(t) ? 'Auction Helping Player' : /draft/.test(t) ? 'Drafted Player' : /owner/.test(t) ? 'Owner' : /player/.test(t) ? 'Player' : ''); };
   const matchTeam = s => { const t = String(s || '').toLowerCase().trim(); return t ? KNPL_TEAMS.find(x => x.toLowerCase() === t) || KNPL_TEAMS.find(x => x.toLowerCase().includes(t)) || '' : ''; };
   $('impGo').onclick = async () => {
     const rows = $('impText').value.split('\n').map(l => l.split(/\t|,|;/).map(x => x.trim())).filter(r => r.length >= 2 && r[0]);
@@ -192,6 +200,42 @@
     if (!list.length) { $('impMsg').innerHTML = '<span class="err">No valid lines found (each needs a name and a 10-digit number).</span>'; return; }
     $('impMsg').innerHTML = '<span class="spin"></span> Saving…'; await saveContacts(list);
     impDlg.close(); renderPeople(); toast(`${list.length} added/updated${bad.length ? ` · skipped ${bad.length} without a number` : ''}.`, 4000);
+  };
+
+  $('pXlsx').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    if (!window.XLSX) return toast('Excel reader did not load – check the internet and reload.');
+    try {
+      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); const ws = wb.Sheets[wb.SheetNames[0]];
+      const range = XLSX.utils.decode_range(ws['!ref']); const head = {};
+      for (let c = range.s.c; c <= range.e.c; c++) { const v = String((ws[XLSX.utils.encode_cell({ r: range.s.r, c })] || {}).v || '').toLowerCase(); head[c] = v; }
+      const col = re => +Object.keys(head).find(k => re.test(head[k]));
+      const cName = col(/name/), cPh = col(/whats|mobile|phone/), cRole = col(/status|role/), cTeam = col(/team/), cReg = col(/reg/), cMail = col(/mail/), cPhoto = col(/photo/);
+      const cell = (r, c) => isNaN(c) ? null : ws[XLSX.utils.encode_cell({ r, c })];
+      const list = [], bad = [];
+      for (let r = range.s.r + 1; r <= range.e.r; r++) {
+        const name = (cell(r, cName) || {}).v; if (!name) continue;
+        const ph = String((cell(r, cPh) || {}).v || ''); const pc = cell(r, cPhoto);
+        const item = { name: titleCase(name), whatsapp: ph, role: matchRole((cell(r, cRole) || {}).v) || $('impRole').value, team: matchTeam((cell(r, cTeam) || {}).v), regId: String((cell(r, cReg) || {}).v || ''), photoSrc: pc ? (pc.l && pc.l.Target) || (/^http/.test(pc.v) ? pc.v : '') : '' };
+        const mail = (cell(r, cMail) || {}).v; if (mail) item.email = String(mail).trim().toLowerCase();
+        if (last10(ph).length === 10) list.push(item); else bad.push(name);
+      }
+      if (!list.length) return toast('No rows with a name and WhatsApp number were found.');
+      if (!confirm(`Add or update ${list.length} people from "${f.name}"?${bad.length ? `\n${bad.length} rows without a valid number will be skipped.` : ''}`)) return;
+      toast('Saving to the KNPL Sheet…', 8000); await saveContacts(list); renderPeople();
+      toast(`${list.length} people saved ✓${bad.length ? ` · ${bad.length} skipped` : ''}. Next: 🖼 Load photos, then 📧 Ask for mail IDs.`, 7000);
+    } catch (err) { toast('Could not read the file: ' + err.message, 6000); }
+  };
+  $('pPhotos').onclick = async () => {
+    if (!Store.conn.url) return toast('Connect the backend first.');
+    toast('Making small profile photos from the registration photos… (about a minute)', 60000);
+    try { const o = await Store.call('syncPhotos'); await loadContacts(); renderPeople();
+      toast(`🖼 ${o.done} photos ready${o.failed.length ? ` · ${o.failed.length} could not be opened (${o.failed.slice(0, 3).join(', ')}${o.failed.length > 3 ? '…' : ''})` : ''}${o.left ? ` · ${o.left} left – press again` : ''}.`, 9000); }
+    catch (e) { toast(e.message, 6000); }
+  };
+  $('pAskMail').onclick = () => {
+    const m = { id: 'directory', title: 'KNPL meeting mail ID', invitees: [] };
+    openShare(m, 'profile', false, S().contacts.filter(c => !c.emailAck).map(c => c.id));
   };
 
   /* ================= SHARE (WhatsApp) ================= */
@@ -212,28 +256,32 @@
     if (type === 'remind') return [`*🔔 Starting soon – ${m.title}*`, '', `Dear {name}, the KNPL meeting starts at ${fmtT(m.time)}${m.date === today() ? ' today' : ' on ' + fmtD(m.date)}.`, `പ്രിയ {name}, KNPL മീറ്റിംഗ് ${m.date === today() ? 'ഇന്ന് ' : fmtD(m.date) + ' '}${fmtT(m.time)}-ന് തുടങ്ങും.`, '', meet, '✅ {link}', '',
       'Please keep your mic muted unless you are asked to speak.', 'സംസാരിക്കാൻ അവസരം കിട്ടുമ്പോഴല്ലാതെ മൈക്ക് മ്യൂട്ട് ചെയ്യുക.', ...sign].join('\n');
     if (type === 'checkin') return [`*✅ Check in – ${m.title}*`, '', 'Dear {name}, please tap your link to mark attendance.', 'പ്രിയ {name}, ഹാജർ രേഖപ്പെടുത്താൻ താഴെയുള്ള ലിങ്ക് ടാപ്പ് ചെയ്യുക.', 'Keep it open to raise your hand, vote and take the quiz.', 'കൈ ഉയർത്താനും വോട്ട് ചെയ്യാനും ക്വിസിൽ പങ്കെടുക്കാനും ഇത് തുറന്നുവെക്കുക.', '✅ {link}', ...sign].join('\n');
+    if (type === 'profile') return ['*🏏 KNPL – your meeting mail ID*', '', 'Dear {name}, KNPL meetings are held on Google Meet.', 'പ്രിയ {name}, KNPL മീറ്റിംഗുകൾ Google Meet-ലാണ് നടക്കുന്നത്.',
+      'Please open your KNPL profile and add the mail ID (Gmail) you will use for all KNPL meetings.', 'എല്ലാ KNPL മീറ്റിംഗുകൾക്കും ഉപയോഗിക്കുന്ന മെയിൽ ഐഡി (Gmail) നിങ്ങളുടെ KNPL പ്രൊഫൈലിൽ ചേർക്കുക.',
+      'Meeting invitations will come to this mail ID, and you can join without waiting to be admitted.', 'മീറ്റിംഗ് ക്ഷണം ഈ മെയിലിൽ ലഭിക്കും, കാത്തുനിൽക്കാതെ നേരിട്ട് ചേരാം.', '', '👤 {plink}', '', 'It takes less than a minute.', 'ഒരു മിനിറ്റ് പോലും വേണ്ട.', '', 'With Regards,', 'Team KNPL'].join('\n');
     if (type === 'guide') return [`*📘 Malayalam guide – ${m.title}*`, '', `Dear {name}, the guide from the KNPL meeting on ${fmtD(m.date)} is ready.`, `പ്രിയ {name}, ${fmtD(m.date)}-ലെ KNPL മീറ്റിംഗിന്റെ മലയാളം ഗൈഡ് തയ്യാറാണ്.`, 'Please read it, especially if you could not attend.', 'മീറ്റിംഗിൽ പങ്കെടുക്കാൻ കഴിയാത്തവർ പ്രത്യേകിച്ചും ഇത് വായിക്കുക.', m.guideUrl ? '📘 ' + m.guideUrl : '📘 (PDF attached)', ...sign].join('\n');
     return '';
   }
   function personalize(text, m, c) {
-    if (c) return text.replace(/\{name\}/g, first(c.name)).replace(/\{link\}/g, joinUrl(m, c.id));
-    return text.replace(/Dear \{name\}/g, 'Dear members').replace(/പ്രിയ \{name\}/g, 'പ്രിയ അംഗങ്ങളേ').replace(/\{name\}/g, 'all').replace(/\{link\}/g, joinUrl(m));
+    if (c) return text.replace(/\{name\}/g, first(c.name)).replace(/\{link\}/g, joinUrl(m, c.id)).replace(/\{plink\}/g, base() + 'profile.html?c=' + encodeURIComponent(c.id));
+    return text.replace(/Dear \{name\}/g, 'Dear members').replace(/പ്രിയ \{name\}/g, 'പ്രിയ അംഗങ്ങളേ').replace(/\{name\}/g, 'all').replace(/\{link\}/g, joinUrl(m)).replace(/\{plink\}/g, base() + 'profile.html');
   }
   function openShare(m, type, preselectInvitees, preset) {
     sh = { m, type, sel: new Set(preset || (preselectInvitees || type !== 'invite' ? m.invitees || [] : m.invitees || [])), role: 'All', queue: [], qi: 0 };
     $('shFor').textContent = '· ' + m.title; $('shSearch').value = ''; $('shQueue').classList.add('hidden');
+    document.querySelectorAll('#shType button').forEach(b => b.classList.toggle('hidden', m.id === 'directory' ? b.dataset.t !== 'profile' : false));
     setShType(type); renderShPeople(); shDlg.showModal();
   }
   function setShType(t) { sh.type = t; document.querySelectorAll('#shType button').forEach(b => b.classList.toggle('active', b.dataset.t === t)); $('shText').value = template(sh.m, t); }
   $('shType').onclick = e => { const b = e.target.closest('[data-t]'); if (b) setShType(b.dataset.t); };
   function renderShPeople() {
-    const all = S().contacts, counts = { All: all.length, Invited: (sh.m.invitees || []).length }; all.forEach(c => counts[c.role] = (counts[c.role] || 0) + 1);
-    roleChips($('shRoles'), sh.role, counts, ['Invited']);
+    const all = S().contacts, counts = { All: all.length, Invited: (sh.m.invitees || []).length, 'Mail ID pending': all.filter(c => !c.emailAck).length }; all.forEach(c => counts[c.role] = (counts[c.role] || 0) + 1);
+    roleChips($('shRoles'), sh.role, counts, ['Invited', 'Mail ID pending']);
     const q = $('shSearch').value.trim().toLowerCase(), sent = (sh.m.sent || {})[sh.type] || {};
-    const list = all.filter(c => (sh.role === 'All' || (sh.role === 'Invited' ? (sh.m.invitees || []).includes(c.id) : c.role === sh.role)) && (!q || `${c.name} ${c.team} ${c.whatsapp}`.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name));
+    const list = all.filter(c => (sh.role === 'All' || (sh.role === 'Invited' ? (sh.m.invitees || []).includes(c.id) : sh.role === 'Mail ID pending' ? !c.emailAck : c.role === sh.role)) && (!q || `${c.name} ${c.team} ${c.whatsapp}`.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name));
     const allOn = list.length && list.every(c => sh.sel.has(c.id));
     $('shPeople').innerHTML = (list.length ? `<label class="sh-p sh-all"><input type="checkbox" data-all ${allOn ? 'checked' : ''}> <b>Select all ${list.length}${sh.role !== 'All' ? ' · ' + esc(sh.role) : ''}</b></label>` : '<p class="muted small">No people here. Add them in <b>People</b>.</p>') +
-      list.map(c => `<label class="sh-p"><input type="checkbox" data-c="${c.id}" ${sh.sel.has(c.id) ? 'checked' : ''}><span><b>${esc(c.name)}</b><small>${ICON[c.role] || ''} ${esc(c.role)}${c.team ? ' · ' + esc(c.team) : ''}</small></span>${sent[c.id] ? '<em class="sent">✓ sent</em>' : ''}</label>`).join('');
+      list.map(c => `<label class="sh-p"><input type="checkbox" data-c="${c.id}" ${sh.sel.has(c.id) ? 'checked' : ''}>${av(c, 'sm')}<span><b>${esc(c.name)}</b><small>${ICON[c.role] || ''} ${esc(c.role)}${c.team ? ' · ' + esc(c.team) : ''}</small></span>${sent[c.id] ? '<em class="sent">✓ sent</em>' : ''}</label>`).join('');
     $('shCount').textContent = sh.sel.size;
   }
   $('shRoles').onclick = e => { const b = e.target.closest('[data-r]'); if (b) { sh.role = b.dataset.r; renderShPeople(); } };
@@ -243,8 +291,18 @@
     else if (e.target.dataset.c) e.target.checked ? sh.sel.add(e.target.dataset.c) : sh.sel.delete(e.target.dataset.c);
     $('shCount').textContent = sh.sel.size;
   };
-  function rememberInvitees() { if (sh.type === 'invite' || sh.type === 'update') { sh.m.invitees = [...new Set([...(sh.m.invitees || []), ...sh.sel])]; Store.save(); } }
-  function markSent(cid) { const m = sh.m; m.sent = m.sent || {}; (m.sent[sh.type] = m.sent[sh.type] || {})[cid] = Date.now(); Store.save(); }
+  function rememberInvitees() {
+    if (sh.m.id === 'directory') return;
+    if (sh.type === 'invite' || sh.type === 'update') { sh.m.invitees = [...new Set([...(sh.m.invitees || []), ...sh.sel])]; Store.save(); syncGuests(sh.m); }
+  }
+  /* calendar invites go to the members' confirmed meeting mail IDs */
+  const guestsOf = m => (m.invitees || []).map(contact).filter(c => c && c.email).map(c => c.email);
+  let guestT;
+  function syncGuests(m) {
+    if (!m.eventId || !Store.conn.url) return; const g = guestsOf(m); if (!g.length) return;
+    clearTimeout(guestT); guestT = setTimeout(async () => { try { await Store.call('createMeet', { title: 'KNPL – ' + m.title, heading: m.heading, date: m.date, time: m.time, dur: m.dur, eventId: m.eventId, guests: g }); toast(`📅 Calendar invite sent to ${g.length} mail ID${g.length > 1 ? 's' : ''}.`, 4000); } catch (e) {} }, 1500);
+  }
+  function markSent(cid) { const m = sh.m; if (m.id === 'directory') { const c = contact(cid); if (c) c.askedMail = Date.now(); Store.save(); return; } m.sent = m.sent || {}; (m.sent[sh.type] = m.sent[sh.type] || {})[cid] = Date.now(); Store.save(); }
   $('shCopy').onclick = () => { navigator.clipboard.writeText(personalize($('shText').value, sh.m)); toast('Copied – paste it in the WhatsApp group.'); rememberInvitees(); };
   $('shGroup').onclick = () => { rememberInvitees(); window.open('https://wa.me/?text=' + encodeURIComponent(personalize($('shText').value, sh.m)), '_blank', 'noopener'); toast('Choose the KNPL group in WhatsApp.'); };
   $('shOne').onclick = () => {
@@ -261,7 +319,7 @@
     $('qSend').onclick = () => { window.open(`https://wa.me/${Docs.phoneFull(c.whatsapp)}?text=${encodeURIComponent(personalize($('shText').value, sh.m, c))}`, '_blank', 'noopener'); markSent(c.id); sh.qi++; renderQueue(); };
     $('qSkip').onclick = () => { sh.qi++; renderQueue(); };
   }
-  $('shClose').onclick = () => { shDlg.close(); renderMeetings(); };
+  $('shClose').onclick = () => { shDlg.close(); if (sh.m.id === 'directory') renderPeople(); else renderMeetings(); };
 
   /* ================= LIVE ================= */
   let timerT = null, pulseT = null, scene = 'welcome', remoteAtt = [], hands = [], lastHandsN = 0, applied = 0;
@@ -360,7 +418,7 @@
     if (name === 'agenda') return Object.assign(c, { items: (m.agenda || []).map(a => ({ t: a.t, who: a.who, mins: a.mins })), current: m.current });
     if (name === 'poll') { const p = livePoll(m) || (m.polls || []).slice(-1)[0]; return Object.assign(c, { poll: p ? { q: p.q, options: p.options, counts: p.counts || [], total: p.total || 0, state: p.state } : null, joinUrl: joinUrl(m) }); }
     if (name === 'answer') { const q = (m.qa || []).filter(x => x.shown).slice(-1)[0]; return Object.assign(c, { qa: q ? { q: q.q, a: q.a, why: q.why, ml: q.ml, refs: q.refs } : null }); }
-    if (name === 'attendance') return Object.assign(c, { people: attPeople().map(p => ({ name: p.name, role: p.role, team: p.team })) });
+    if (name === 'attendance') return Object.assign(c, { people: attPeople().map(p => { const k = contact(p.contactId) || {}; return { name: p.name, role: p.role, team: p.team, photo: k.photo || driveThumb(k.photoSrc) || '' }; }) });
     if (name === 'quiz' || name === 'quizres') { const q = curQuiz(); const r = q && q.results;
       return Object.assign(c, { quiz: q ? { title: q.title, n: q.questions.length, state: q.state, responders: r ? r.responders : 0,
         questions: q.questions.map((x, i) => ({ q: x.q, correct: x.options[x.answer] || '', pct: r && r.questions[i] ? r.questions[i].correctPct : 0 })) } : null, joinUrl: joinUrl(m) }); }
@@ -417,7 +475,7 @@
     if (n > lastHandsN) { try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = .05; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .15); } catch (e) {} }
     lastHandsN = n;
     $('handList').innerHTML = n ? hands.slice().sort((a, b) => a.at - b.at).map((h, i) => `<div class="hand ${h.state}">
-        <span class="h-n">${i + 1}</span><div class="h-body"><b>${esc(h.name)}</b><small>${esc(h.role || '')}${h.team ? ' · ' + esc(h.team) : ''} · ${new Date(h.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</small>${h.q ? `<div class="h-q">“${esc(h.q)}”</div>` : ''}</div>
+        <span class="h-n">${i + 1}</span>${av(S().contacts.find(c => c.name === h.name) || { name: h.name })}<div class="h-body"><b>${esc(h.name)}</b><small>${esc(h.role || '')}${h.team ? ' · ' + esc(h.team) : ''} · ${new Date(h.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</small>${h.q ? `<div class="h-q">“${esc(h.q)}”</div>` : ''}</div>
         <div class="h-act">${h.state === 'floor' ? '<span class="badge present">🎤 Speaking</span>' : `<button class="btn sm primary" data-floor="${esc(h.dev)}">🎤 Give floor</button>`}
         <button class="btn sm" data-mute="${esc(h.dev)}" title="Ask to mute">🔇</button><button class="btn sm" data-done="${esc(h.dev)}" title="Lower hand">✓</button>${h.q ? `<button class="btn sm" data-hq="${esc(h.q)}" title="Ask the rules assistant">💡</button>` : ''}</div></div>`).join('')
       : '<p class="muted small">No hands raised. Members tap ✋ on their phone.</p>';
@@ -555,7 +613,7 @@
     const m = cur && mt(cur); if (!m) return; const a = attendance(m);
     $('attCount').textContent = a.present.length; $('attN').textContent = a.present.length || '';
     $('attSummary').innerHTML = (m.invitees || []).length ? `✅ ${a.present.length} present · ⏳ ${a.absent.length} of ${(m.invitees || []).length} invited not yet here` : 'No invite list – use 📲 Share to choose invitees, so absentees can be tracked.';
-    $('attList').innerHTML = a.present.length ? a.present.map(p => `<div class="att-p"><span><b>${esc(p.name)}</b><small class="muted"> ${ICON[p.role] || ''} ${esc(p.role || '')}${p.team ? ' · ' + esc(p.team) : ''}${p.manual ? ' · marked' : ''}</small></span>
+    $('attList').innerHTML = a.present.length ? a.present.map(p => `<div class="att-p">${av(contact(p.contactId) || p, 'sm')}<span class="grow"><b>${esc(p.name)}</b><small class="muted"> ${ICON[p.role] || ''} ${esc(p.role || '')}${p.team ? ' · ' + esc(p.team) : ''}${p.manual ? ' · marked' : ''}</small></span>
         ${p.dev ? `<span class="att-act"><button class="btn sm" data-afloor="${esc(p.dev)}" title="Invite to speak">🎤</button><button class="btn sm" data-amute="${esc(p.dev)}" title="Ask to mute">🔇</button></span>` : ''}</div>`).join('')
       + (a.absent.length ? `<details class="att-abs"><summary>Not yet here (${a.absent.length})</summary>${a.absent.map(c => `<div class="att-p muted"><span>${esc(c.name)} <small>${esc(c.role)}</small></span><button class="btn sm" data-remind="${c.id}" title="Send reminder">🔔</button></div>`).join('')}</details>` : '')
       : '<p class="muted small">No one has checked in yet. Send the check-in links (✅).</p>';
@@ -570,7 +628,7 @@
   function renderAttPick() {
     const m = mt(cur), q = $('attSearch').value.trim().toLowerCase(), pres = new Set(attPeople().map(p => p.contactId));
     const list = S().contacts.filter(c => !q || `${c.name} ${c.team}`.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 200);
-    $('attPick').innerHTML = list.map(c => `<label class="sh-p"><input type="checkbox" data-pc="${c.id}" ${pres.has(c.id) ? 'checked' : ''} ${remoteAtt.some(r => r.contactId === c.id) ? 'disabled' : ''}><span><b>${esc(c.name)}</b><small>${esc(c.role)}${c.team ? ' · ' + esc(c.team) : ''}</small></span></label>`).join('') || '<p class="muted small">Directory is empty – add people in People.</p>';
+    $('attPick').innerHTML = list.map(c => `<label class="sh-p"><input type="checkbox" data-pc="${c.id}" ${pres.has(c.id) ? 'checked' : ''} ${remoteAtt.some(r => r.contactId === c.id) ? 'disabled' : ''}>${av(c, 'sm')}<span><b>${esc(c.name)}</b><small>${esc(c.role)}${c.team ? ' · ' + esc(c.team) : ''}</small></span></label>`).join('') || '<p class="muted small">Directory is empty – add people in People.</p>';
   }
   $('attAdd').onclick = () => { $('attSearch').value = ''; renderAttPick(); attDlg.showModal(); };
   $('attSearch').oninput = renderAttPick;
