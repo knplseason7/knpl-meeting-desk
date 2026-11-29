@@ -2,48 +2,90 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KNPL Meeting – Check in</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1f3a">
+<title>KNPL Meeting</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/base.css?v=1">
-<link rel="stylesheet" href="css/knpl.css?v=1">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/base.css?v=2">
+<link rel="stylesheet" href="css/knpl.css?v=2">
 </head>
 <body class="join">
-<header class="j-head"><div class="knpl-mark">KNPL</div><div><div class="j-brand">Kerala Namboodiris Premier League</div><div class="j-title" id="jTitle">Meeting</div></div></header>
+<header class="j-head">
+  <div class="knpl-mark">KNPL</div>
+  <div class="j-ht"><div class="j-brand" id="jHeading">Kerala Namboodiris Premier League</div><div class="j-title" id="jTitle">Meeting</div><div class="j-when" id="jWhen"></div></div>
+</header>
+
 <main class="j-main">
-  <div class="card j-card" id="jInfo"><div class="muted small" id="jWhen">Loading meeting…</div></div>
+  <div id="jNotice" class="j-notice hidden"></div>
 
-  <div class="card j-card" id="jForm">
-    <h2>Check in</h2>
-    <p class="muted small">Mark your attendance for this meeting.<br>ഈ മീറ്റിംഗിനുള്ള ഹാജർ രേഖപ്പെടുത്തുക.</p>
-    <label>Your name<input id="fName" autocomplete="name" placeholder="Full name"></label>
-    <label>You are<select id="fRole"></select></label>
-    <label id="fTeamL">Team<select id="fTeam"></select></label>
-    <button class="btn gold big-btn" id="fGo">✅ Check in</button>
+  <!-- identify -->
+  <section class="card j-card j-welcome" id="jIdent">
+    <div class="j-namaste">🙏</div>
+    <h2>Welcome · സ്വാഗതം</h2>
+    <div id="jConfirm" class="hidden">
+      <p class="j-q">Are you <b id="jWhoName"></b>?</p>
+      <p class="muted small" id="jWhoRole"></p>
+      <button class="btn gold big-btn" id="jYes">✅ Yes, check me in</button>
+      <button class="btn big-btn ghost" id="jNotMe">Not me</button>
+    </div>
+    <div id="jPhoneStep">
+      <label>Your WhatsApp number · വാട്ട്സ്ആപ്പ് നമ്പർ<input id="fPhone" inputmode="tel" autocomplete="tel" placeholder="10-digit number"></label>
+      <button class="btn gold big-btn" id="fNext">Continue ›</button>
+    </div>
+    <div id="jNewStep" class="hidden">
+      <p class="small muted">We don't have this number yet – please add your details once. · ഈ നമ്പർ ഞങ്ങളുടെ പട്ടികയിൽ ഇല്ല – ഒരിക്കൽ വിവരങ്ങൾ ചേർക്കുക.</p>
+      <label>Your name · പേര്<input id="fName" autocomplete="name" placeholder="Full name"></label>
+      <label>You are · നിങ്ങൾ<select id="fRole"></select></label>
+      <label id="fTeamL">Team · ടീം<select id="fTeam"></select></label>
+      <button class="btn gold big-btn" id="fGo">✅ Check in</button>
+    </div>
     <p class="err small" id="fErr"></p>
-  </div>
+  </section>
 
-  <div class="card j-card hidden" id="jDone">
-    <div class="j-ok">✅</div>
-    <h2 id="jHello">You're checked in</h2>
-    <p class="muted small">Keep this page open – polls will appear here.<br>ഈ പേജ് തുറന്നിടുക – പോളുകൾ ഇവിടെ കാണാം.</p>
+  <!-- checked in -->
+  <section class="card j-card j-hello hidden" id="jDone">
+    <div class="j-hello-row"><div class="j-av" id="jAv">🙂</div><div><h2 id="jHello">Namaskaram!</h2><p class="small muted" id="jHelloSub">You're checked in · ഹാജർ രേഖപ്പെടുത്തി</p></div></div>
     <a class="btn primary big-btn hidden" id="jMeet" target="_blank" rel="noopener">🎥 Join Google Meet</a>
-  </div>
+    <p class="tiny muted">Keep this page open – the hand-raise, polls and quiz appear here. · ഈ പേജ് തുറന്നുവെക്കുക.</p>
+  </section>
 
-  <div class="card j-card hidden" id="jPoll">
+  <section class="card j-card j-now hidden" id="jNowCard">
+    <div class="k-eyebrow gold" id="jNowLbl">Now</div>
+    <div id="jNow" class="j-now-t"></div>
+    <div id="jShown"></div>
+  </section>
+
+  <section class="card j-card hidden" id="jPoll">
     <div class="k-eyebrow" id="jPollState">Live poll</div>
     <h2 id="jPollQ"></h2>
     <div id="jOpts" class="j-opts"></div>
     <p class="small muted" id="jPollMsg"></p>
-  </div>
+  </section>
 
-  <div class="card j-card" id="jAgendaCard"><h3>Agenda</h3><ol id="jAgenda" class="j-agenda"></ol></div>
+  <section class="card j-card hidden" id="jQuiz">
+    <div class="k-eyebrow gold" id="jQuizLbl">Quick quiz · ക്വിസ്</div>
+    <div id="jQuizBody"></div>
+  </section>
+
+  <section class="card j-card" id="jAgendaCard"><h3>Agenda · അജണ്ട</h3><ol id="jAgenda" class="j-agenda"></ol></section>
+  <p class="love">Team KNPL · ടീം സമം, കളി കേമം</p>
 </main>
-<p class="love">Team KNPL · Making the Impossible a Reality</p>
+
+<button class="hand-fab hidden" id="jHand"><span class="hf-i">✋</span><span id="jHandTxt">Raise hand</span></button>
+
+<dialog id="handDlg" class="dlg small">
+  <form method="dialog">
+    <h2>✋ Raise your hand</h2>
+    <p class="small muted">The presenter will call you. You may type your question so it can be checked in the rules first. · ചോദ്യം വേണമെങ്കിൽ ടൈപ്പ് ചെയ്യാം.</p>
+    <textarea id="handQ" rows="3" placeholder="Your question (optional)"></textarea>
+    <div class="dlg-actions"><button type="button" class="btn" id="handCancel">Cancel</button><span class="grow"></span><button type="button" class="btn gold" id="handGo">✋ Raise hand</button></div>
+  </form>
+</dialog>
+
 <div id="toast" class="toast"></div>
-<script src="js/config.js?v=1"></script>
-<script src="js/join.js?v=1"></script>
+<script src="js/config.js?v=2"></script>
+<script src="js/join.js?v=2"></script>
 </body>
 </html>

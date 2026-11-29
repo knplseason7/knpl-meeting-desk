@@ -7,16 +7,16 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800;900&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/base.css?v=1">
-<link rel="stylesheet" href="css/knpl.css?v=1">
+<link rel="stylesheet" href="css/base.css?v=2">
+<link rel="stylesheet" href="css/knpl.css?v=2">
 </head>
 <body class="screen" data-scene="welcome">
 <div class="scr">
   <header class="scr-head">
     <div class="knpl-mark big">KNPL</div>
-    <div class="scr-h-text"><div class="scr-brand">Kerala Namboodiris Premier League</div><div class="scr-title" id="hTitle">Meeting</div></div>
+    <div class="scr-h-text"><div class="scr-brand" id="hHeading">Kerala Namboodiris Premier League</div><div class="scr-title" id="hTitle">Meeting</div></div>
     <span class="grow"></span>
-    <div class="scr-clock" id="hClock"></div>
+    <div class="scr-clock" id="hClock"></div><button class="fs-btn" id="fsBtn" title="Full screen">⛶</button>
   </header>
 
   <section class="scene active" id="sc-welcome">
@@ -24,6 +24,7 @@
       <div class="wel-l">
         <div class="k-eyebrow gold" id="wType"></div>
         <h1 id="wTitle">Welcome</h1>
+        <div class="wel-sub" id="wSub"></div>
         <div class="wel-when" id="wWhen"></div>
         <ol class="wel-agenda" id="wAgenda"></ol>
       </div>
@@ -45,12 +46,32 @@
   <section class="scene" id="sc-answer"><div class="sc-pad ans-scene">
     <div class="k-eyebrow gold">Question raised</div>
     <h1 id="qQ"></h1>
-    <div class="ans-card"><div class="ans-label">As per KNPL rules</div><div id="qA" class="ans-text"></div><div id="qR" class="ans-refs"></div></div>
+    <div class="ans-card"><div class="ans-label">As per KNPL rules</div><div id="qA" class="ans-text"></div><div id="qW" class="ans-why"></div><div id="qM" class="ans-ml ml"></div><div id="qR" class="ans-refs"></div></div>
   </div></section>
 
   <section class="scene" id="sc-attendance"><div class="sc-pad">
     <div class="att-head"><div><div class="k-eyebrow gold">Welcome</div><h1><span id="tCount">0</span> members present</h1></div></div>
     <div id="tGrid" class="att-grid"></div>
+  </div></section>
+
+  <section class="scene" id="sc-quiz"><div class="sc-pad quiz-scene">
+    <div class="k-eyebrow gold">Quick quiz · ക്വിസ്</div>
+    <h1 id="zTitle">Quiz</h1>
+    <div class="quiz-hero"><div class="qz-big"><b id="zResp">0</b><span>answered</span></div>
+      <div class="qz-txt"><p>Answer the <b id="zN">0</b> questions on your phone – on the same page you checked in.</p><p class="ml">ചെക്ക്-ഇൻ ചെയ്ത അതേ പേജിൽ ഫോണിൽ ഉത്തരം നൽകുക.</p></div>
+      <div class="qr-mini"><div id="zQr" class="qr"></div><span>Scan to answer</span></div></div>
+  </div></section>
+
+  <section class="scene" id="sc-quizres"><div class="sc-pad">
+    <div class="k-eyebrow gold" id="rLbl">Quiz result</div>
+    <h1 id="rTitle">How did we do?</h1>
+    <div id="rBars" class="qr-bars"></div>
+  </div></section>
+
+  <section class="scene" id="sc-explain"><div class="sc-pad ans-scene">
+    <div class="k-eyebrow gold" id="eLbl">Let's make this clear</div>
+    <h1 id="eQ"></h1>
+    <div class="ans-card"><div class="ans-label">Correct answer</div><div id="eC" class="ans-text strong"></div><div id="eEn" class="ans-why"></div><div id="eMl" class="ans-ml ml"></div></div>
   </div></section>
 
   <section class="scene" id="sc-break"><div class="center-scene"><div class="big-emoji">☕</div><h1>Short break</h1><p>We'll be right back.</p></div></section>
@@ -154,7 +175,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="js/board.js?v=1"></script>
-<script src="js/screen.js?v=1"></script>
+<script src="js/config.js?v=2"></script>
+<script src="js/board.js?v=2"></script>
+<script src="js/screen.js?v=2"></script>
 </body>
 </html>

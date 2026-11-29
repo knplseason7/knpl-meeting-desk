@@ -1,37 +1,47 @@
-# KNPL Meeting Desk – one-time setup (≈15 minutes)
+# KNPL Meeting Desk – one-time setup (about 15 minutes)
 
-Do all of this while signed in to the **KNPL Gmail (knplseason7)** on a laptop.
+Do all of this on a laptop, signed in to **knplone@gmail.com**. Meetings, the Google Meet links, the attendee Sheet and the rule files all live in this account.
 
 ## 1. Create the backend
-1. Open **sheets.new** → name the sheet **KNPL Meeting Desk**.
-2. **Extensions → Apps Script.** Rename the project to *KNPL Meeting Desk*.
-3. Delete everything in `Code.gs` and paste the contents of `apps-script/Code.gs` from this repo.
-4. **Project Settings (⚙) → tick "Show appsscript.json"** → open `appsscript.json` and replace it with `apps-script/appsscript.json`. This turns on the Calendar (Meet links) and Drive (rule books) services.
-5. **Project Settings → Script properties → Add property**
-   - `GEMINI_API_KEY` = your Gemini key from aistudio.google.com/apikey (needed for the AI rules assistant and MoM polish).
-6. Back in the editor, choose **setup** in the function list → **Run** → allow the permissions.
+1. Open **sheets.new** and name the sheet **KNPL Meeting Desk**.
+2. Go to **Extensions → Apps Script** and rename the project to *KNPL Meeting Desk*.
+3. Delete everything in `Code.gs` and paste in `apps-script/Code.gs` from this repo.
+4. Go to **Project Settings (⚙)**, tick **"Show appsscript.json"**, then replace `appsscript.json` with `apps-script/appsscript.json`. This turns on the Calendar service (for Meet links) and the Drive service (for the rule books).
+5. In **Project Settings → Script properties**, add `GEMINI_API_KEY` with your key from aistudio.google.com/apikey.
+6. In the editor, choose **setup** in the function list, press **Run** and allow the permissions.
    The log shows the **SECRET KEY**. Copy it and keep it private.
-   Setup also creates two Drive folders: **KNPL Rules & Data** and **KNPL Meeting Desk Files**.
-7. **Deploy → New deployment → Web app**: Execute as **Me**, Who has access **Anyone** → Deploy → copy the **Web app URL**.
+   Setup creates the Sheet tabs (**Contacts, Checkins, Votes, QuizAnswers**) and the Drive folders **KNPL Rules & Data** and **KNPL Meeting Desk Files**.
+7. Go to **Deploy → New deployment → Web app**. Set Execute as **Me** and Who has access **Anyone**, press Deploy, and copy the **Web app URL**.
 
-## 2. Connect the Meeting Desk
-1. Open https://knplseason7.github.io/knpl-meeting-desk/ → **Settings**.
-2. Paste the Web app URL and the Secret Key → **Connect**. You should see "Connected".
-3. Send the Web app URL to Claude (not the key) so it can be set in `js/config.js` – that lets members' check-in pages reach the backend.
+## 2. Connect the Desk
+1. Open https://knplseason7.github.io/knpl-meeting-desk/ and go to **Settings**.
+2. Paste the Web app URL and the secret key, then press **Save & connect**. It should show "Connected – knplone@gmail.com · AI ready".
+3. Send the Web app URL to Claude (not the key), so the members' page can reach the backend.
+4. **Moderator:** in Settings, press **Copy moderator link** and send it privately to the moderator. They open it once and get the same console. In Google Meet, also make them **co-host** (People → ⋮ → Add as co-host).
 
-## 3. Load the rules for the AI assistant
-Put rule books into the Drive folder **KNPL Rules & Data** (sub-folders are fine):
-- Google Docs and Sheets are read directly.
-- Word / Excel files are converted automatically.
-- PDFs are read by the AI.
-- Start with `KNPL_Rules_Knowledge_Base.md` (sent separately – not in this public repo).
+## 3. Rule files for the AI
+In the Desk, go to **Rules & data → ⬆ Upload file** and upload:
+- KNPL-7 Mega Auction Rule Book Rev. 4 (Final)
+- KNPL-7 Presenter Guide (latest)
+- KNPL Franchise Ownership Rule Book V15.7
+- `KNPL-7_Decisions_and_Reasoning_Log.md`, the reasons behind the decisions (sent separately and kept out of this public repo)
 
-Open **Rules & data** in the Desk to check every file shows ✓. When rules change, upload the new version; the assistant prefers the latest revision. Files marked *confidential* are never quoted.
+To update a file before a meeting, press **⬆ New version** on it. The old version moves to "Old rule versions" and the AI stops reading it.
 
-## 4. Running a meeting
-1. **Meetings → + New meeting**: title, who it is for, presenter, date/time, agenda. **Create Meet** makes the Google Meet link; **Invite** sends the bilingual WhatsApp invite.
-2. At meeting time open **Live console** → **Open meeting screen**. In Google Meet, **Present → A tab / window → the Meeting Screen**. The console stays private on your side.
-3. **Send check-in link** – members tap it on their phones to mark attendance and vote.
-4. Use the **On screen** buttons (Welcome, Agenda, Whiteboard, Poll, Answer, Attendance, Break, Thank you).
-5. A question comes up → type it in **Rules assistant** → check the answer and source → **Show on screen** if you want everyone to see it.
-6. **Prepare minutes (MoM)** → polish with AI if you like → **PDF** or **WhatsApp**.
+When something new is decided, use **📝 Add a decision to the log**. The decision is added to the Google Doc "KNPL-7 Decisions Log (live)", and the AI uses it from the next question.
+
+**🔒 Never reveal** in Settings lists the things the AI will never say, such as players' preferred teams and category quotas.
+
+## 4. People
+Go to **People → Paste a list** and add Name, WhatsApp, Role and Team (copy straight from Excel). Roles are Core Committee Member, Core Committee Member & Owner, Sub Committee Member, Owner, Drafted Player, Player and Auction Helping Player. Anyone who checks in with a new number is added automatically.
+
+## 5. A meeting, start to finish
+1. **+ New meeting**: fill in the heading on screen, title, sub-heading, presenter, moderator, date/time and agenda. Then press **🎥 Create Meet**.
+2. **📲 Share**: pick the people (by role or one by one) and the message (Invitation, Timing update, Reminder, Check-in link, Guide). Then choose **Send one by one**, which gives each person their own check-in link, or **Send to a group**.
+3. **✏️ Edit / timing**: when you change the time, the Calendar event updates and the Timing-update message opens for the invitees.
+4. On the day, press **▶ Open console**, then **🖥 Meeting screen**. In Meet, use Present → that window.
+5. Members tap their link to check in. Their page only shows ✋ Raise hand, polls and the quiz.
+6. **✋ Hands**: use 🎤 Give floor (their phone says "unmute and speak"), 🔇 Ask to mute, or 🔇 Ask all to mute. The actual muting is done in Meet by the host or co-host: People → Mute / Mute all, or Host controls → audio lock.
+7. **💡 Ask**: you get a short answer, a one-line reason and the source. Press **Show on screen** if you want everyone to see it. **Ask Claude ↗** copies the question for your own Claude, which can search your past KNPL chats.
+8. **🧠 Quiz**: press ✨ Make quiz, check the questions, then ▶ Start. Results come in live; press 🔍 Explain on weak questions, then Close & reveal answers.
+9. **📄 Minutes** and **📘 Malayalam guide**: the guide PDF is saved to Drive and shared with the present/absent list. **Send to absentees ›** messages each absent person.

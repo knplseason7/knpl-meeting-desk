@@ -1,75 +1,181 @@
-/* KNPL Meeting – member check-in & voting page */
+/* KNPL Meeting – members' page: check in, raise hand, vote, quiz */
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const toast = (m, ms = 3000) => { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); };
-  const P = new URLSearchParams(location.search), mid = P.get('m') || '';
+  const first = n => String(n || '').trim().split(/\s+/)[0] || '';
+  const P = new URLSearchParams(location.search), mid = P.get('m') || '', cParam = P.get('c') || '';
   if (P.get('b')) try { localStorage.setItem('knpl.md.backend', P.get('b')); } catch (e) {}
   const BACKEND = window.TD_BACKEND || P.get('b') || localStorage.getItem('knpl.md.backend') || '';
   let dev = localStorage.getItem('knpl.md.dev'); if (!dev) { dev = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('knpl.md.dev', dev); }
   const meKey = 'knpl.md.me.' + mid; let me = null; try { me = JSON.parse(localStorage.getItem(meKey)); } catch (e) {}
-  const votedKey = 'knpl.md.voted'; let voted = {}; try { voted = JSON.parse(localStorage.getItem(votedKey)) || {}; } catch (e) {}
+  const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+  let voted = load('knpl.md.voted', {}), seen = load('knpl.md.seen.' + mid, {});
+  const ICON = window.KNPL_ROLE_ICON || {}, RML = window.KNPL_ROLE_ML || {};
 
   async function api(action, extra) {
-    if (!BACKEND) throw new Error('This page is not set up yet.');
+    if (!BACKEND) throw new Error('This page is not set up yet. Please tell the KNPL committee.');
     const r = await fetch(BACKEND, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action, meetingId: mid, deviceId: dev }, extra || {})) });
     const o = await r.json(); if (!o.ok) throw new Error(o.error || 'Something went wrong'); return o;
   }
 
-  $('fRole').innerHTML = KNPL_ROLES.map(r => `<option>${r}</option>`).join('');
+  /* ---------- identify & check in ---------- */
+  $('fRole').innerHTML = KNPL_ROLES.map(r => `<option value="${esc(r)}">${esc(r)}${RML[r] ? ' · ' + RML[r] : ''}</option>`).join('');
   $('fTeam').innerHTML = '<option value="">– Select team –</option>' + KNPL_TEAMS.map(t => `<option>${t}</option>`).join('') + '<option>Not in a team</option>';
-  const teamNeeded = () => ['Franchise Owner', 'Drafted Player', 'Team Representative', 'Player'].includes($('fRole').value);
+  const teamNeeded = () => (window.KNPL_TEAM_ROLES || []).includes($('fRole').value);
   $('fRole').onchange = () => $('fTeamL').classList.toggle('hidden', !teamNeeded()); $('fRole').onchange();
-  if (me) { $('fName').value = me.name; $('fRole').value = me.role; $('fTeam').value = me.team || ''; $('fRole').onchange(); }
-
-  $('fGo').onclick = async () => {
-    const name = $('fName').value.trim(); if (name.length < 2) { $('fErr').textContent = 'Please enter your name.'; return; }
-    if (teamNeeded() && !$('fTeam').value) { $('fErr').textContent = 'Please choose your team.'; return; }
-    $('fGo').disabled = true; $('fErr').textContent = '';
-    try { me = { name, role: $('fRole').value, team: teamNeeded() ? $('fTeam').value : '' }; await api('checkin', me); localStorage.setItem(meKey, JSON.stringify(me)); showDone(); }
-    catch (e) { $('fErr').textContent = e.message; } finally { $('fGo').disabled = false; }
+  let found = null;
+  const step = s => { $('jConfirm').classList.toggle('hidden', s !== 'confirm'); $('jPhoneStep').classList.toggle('hidden', s !== 'phone'); $('jNewStep').classList.toggle('hidden', s !== 'new'); $('fErr').textContent = ''; };
+  function showConfirm(c) { found = c; $('jWhoName').textContent = c.name; $('jWhoRole').textContent = [c.role, c.team].filter(Boolean).join(' · '); step('confirm'); }
+  $('fNext').onclick = async () => {
+    const ph = $('fPhone').value.replace(/\D/g, ''); if (ph.length < 10) { $('fErr').textContent = 'Please enter your 10-digit WhatsApp number. · 10 അക്ക നമ്പർ നൽകുക.'; return; }
+    $('fNext').disabled = true;
+    try { const o = await api('who', { phone: ph }); if (o.found) showConfirm(o.contact); else step('new'); }
+    catch (e) { $('fErr').textContent = e.message; } finally { $('fNext').disabled = false; }
   };
-  function showDone() { $('jForm').classList.add('hidden'); $('jDone').classList.remove('hidden'); $('jHello').textContent = `Welcome, ${me.name.split(' ')[0]}! You're checked in`; }
+  $('jNotMe').onclick = () => { found = null; step('phone'); };
+  async function doCheckin(payload) {
+    try { const o = await api('checkin', payload); me = o.contact; store(meKey, me); showDone(); toast('Checked in ✓ · ഹാജർ രേഖപ്പെടുത്തി'); if (navigator.vibrate) navigator.vibrate(60); refresh(); }
+    catch (e) { $('fErr').textContent = e.message; }
+  }
+  $('jYes').onclick = async () => { $('jYes').disabled = true; await doCheckin({ contactId: found.id }); $('jYes').disabled = false; };
+  $('fGo').onclick = async () => {
+    const name = $('fName').value.trim(); if (name.length < 2) { $('fErr').textContent = 'Please enter your name. · പേര് നൽകുക.'; return; }
+    if (teamNeeded() && !$('fTeam').value) { $('fErr').textContent = 'Please choose your team. · ടീം തിരഞ്ഞെടുക്കുക.'; return; }
+    $('fGo').disabled = true;
+    await doCheckin({ phone: $('fPhone').value, name, role: $('fRole').value, team: teamNeeded() ? $('fTeam').value : '' });
+    $('fGo').disabled = false;
+  };
+  function showDone() {
+    $('jIdent').classList.add('hidden'); $('jDone').classList.remove('hidden'); $('jHand').classList.remove('hidden');
+    $('jHello').textContent = `Namaskaram, ${first(me.name)}!`; $('jAv').textContent = ICON[me.role] || '🙂';
+  }
 
+  /* ---------- live state ---------- */
   let last = null;
   async function refresh() {
     try {
-      const o = await api('mstate'); const s = o.state; if (!s) { $('jWhen').textContent = 'This meeting has not started yet. Please keep this page open.'; return; }
-      $('jTitle').textContent = s.title; document.title = 'KNPL – ' + s.title;
-      $('jWhen').innerHTML = `<b>${esc(s.type || '')}</b><br>📅 ${esc(s.date || '')} · ⏰ ${esc(s.time || '')}`;
+      const o = await api('mstate'); const s = o.state;
+      if (!s) { $('jWhen').textContent = 'Meeting not found. Please use the link from the KNPL group.'; return; }
+      last = o;
+      $('jHeading').textContent = s.heading || 'Kerala Namboodiris Premier League'; $('jTitle').textContent = s.title; document.title = 'KNPL – ' + s.title;
+      $('jWhen').textContent = [s.date, s.time].filter(Boolean).join(' · ');
       if (s.meet) { $('jMeet').href = s.meet; $('jMeet').classList.remove('hidden'); }
-      $('jAgenda').innerHTML = (s.agenda || []).map((a, i) => `<li class="${i === s.current ? 'now' : i < s.current ? 'done' : ''}">${esc(a)}${i === s.current ? ' <span class="live-tag">NOW</span>' : ''}</li>`).join('');
-      renderPoll(s.poll, o.results);
-      last = s;
+      $('jAgenda').innerHTML = (s.agenda || []).map((a, i) => `<li class="${!s.notStarted && i === s.current ? 'now' : !s.notStarted && i < s.current ? 'done' : ''}">${esc(a)}${!s.notStarted && i === s.current ? ' <span class="live-tag">NOW</span>' : ''}</li>`).join('');
+      renderNow(s); renderNotice(s, o.me || {}); renderHand((o.me || {}).hand);
+      renderPoll(s.poll, o.results); renderQuiz(s.quiz, (o.me || {}).quiz, o.quizStats);
     } catch (e) { $('jWhen').textContent = e.message; }
   }
+  function renderNow(s) {
+    const card = $('jNowCard');
+    if (s.notStarted) { card.classList.remove('hidden'); $('jNowLbl').textContent = 'Starts at · തുടങ്ങുന്നത്'; $('jNow').textContent = [s.date, s.time].filter(Boolean).join(' · '); $('jShown').innerHTML = ''; return; }
+    card.classList.remove('hidden');
+    $('jNowLbl').textContent = 'Now · ഇപ്പോൾ'; $('jNow').textContent = (s.agenda || [])[s.current] || '';
+    const sc = s.scene || {}, d = sc.data || {};
+    if (sc.name === 'answer' && d.qa) $('jShown').innerHTML = `<div class="j-ans"><div class="k-eyebrow">Question raised</div><b>${esc(d.qa.q)}</b><p>${esc(d.qa.a)}</p>${d.qa.why ? `<p class="small"><b>Why:</b> ${esc(d.qa.why)}</p>` : ''}${d.qa.ml ? `<p class="ml">${esc(d.qa.ml)}</p>` : ''}</div>`;
+    else if (sc.name === 'explain' && d.ex) $('jShown').innerHTML = `<div class="j-ans"><div class="k-eyebrow">Q${d.ex.n} explained</div><b>${esc(d.ex.q)}</b><p class="ok">✔ ${esc(d.ex.correct)}</p><p>${esc(d.ex.en)}</p>${d.ex.ml ? `<p class="ml">${esc(d.ex.ml)}</p>` : ''}</div>`;
+    else if (sc.name === 'break') $('jShown').innerHTML = '<div class="j-ans">☕ Short break – we\'ll be right back. · ചെറിയ ഇടവേള.</div>';
+    else $('jShown').innerHTML = '';
+  }
+  function renderNotice(s, m) {
+    const n = m.notice, box = $('jNotice'); let html = '', cls = '';
+    if (n && n.at > (seen.n || 0)) {
+      if (n.type === 'floor') { html = '🎤 <b>Your turn!</b> Unmute your mic in Google Meet and speak.<br><span class="ml">നിങ്ങളുടെ ഊഴം – Google Meet-ൽ മൈക്ക് ഓൺ ചെയ്ത് സംസാരിക്കുക.</span>'; cls = 'go'; }
+      if (n.type === 'mute') { html = '🔇 <b>Please mute your mic</b> in Google Meet.<br><span class="ml">ദയവായി Google Meet-ൽ മൈക്ക് മ്യൂട്ട് ചെയ്യുക.</span>'; cls = 'stop'; }
+      if (n.type === 'done') { html = '🙏 Thank you! Please mute your mic now.<br><span class="ml">നന്ദി! ഇനി മൈക്ക് മ്യൂട്ട് ചെയ്യുക.</span>'; cls = 'stop'; }
+      if (n.type === 'unmute') { html = '🎤 You may unmute and speak.<br><span class="ml">മൈക്ക് ഓൺ ചെയ്ത് സംസാരിക്കാം.</span>'; cls = 'go'; }
+      if (html && box.dataset.at !== String(n.at) && navigator.vibrate) navigator.vibrate([120, 80, 120]);
+      box.dataset.at = n.at;
+    } else if (s.muteAllAt && s.muteAllAt > (seen.all || 0)) { html = '🔇 <b>Please keep your mic muted</b> unless the presenter calls you.<br><span class="ml">അവതാരകൻ വിളിക്കുമ്പോഴല്ലാതെ മൈക്ക് മ്യൂട്ട് ചെയ്യുക.</span>'; cls = 'stop'; box.dataset.all = s.muteAllAt; }
+    if (!html) { box.classList.add('hidden'); return; }
+    box.className = 'j-notice ' + cls; box.innerHTML = html + '<button class="j-ok-btn" id="jNoticeOk">OK</button>';
+    $('jNoticeOk').onclick = () => { if (box.dataset.at) seen.n = +box.dataset.at; if (box.dataset.all) seen.all = +box.dataset.all; store('knpl.md.seen.' + mid, seen); box.classList.add('hidden'); };
+  }
+
+  /* ---------- raise hand ---------- */
+  let handState = '';
+  function renderHand(h) {
+    handState = h || ''; const b = $('jHand');
+    b.classList.toggle('up', handState === 'up'); b.classList.toggle('floor', handState === 'floor');
+    $('jHandTxt').textContent = handState === 'floor' ? 'Speaking · lower hand' : handState === 'up' ? 'Hand raised · lower' : 'Raise hand';
+  }
+  $('jHand').onclick = async () => {
+    if (!me) return;
+    if (handState) { try { await api('hand', { up: false }); renderHand(''); toast('Hand lowered.'); } catch (e) { toast(e.message, 4000); } return; }
+    $('handQ').value = ''; $('handDlg').showModal();
+  };
+  $('handCancel').onclick = () => $('handDlg').close();
+  $('handGo').onclick = async () => {
+    try { await api('hand', { up: true, q: $('handQ').value.trim(), name: me.name, role: me.role, team: me.team }); $('handDlg').close(); renderHand('up'); toast('✋ Hand raised – the presenter will call you. · കൈ ഉയർത്തി'); if (navigator.vibrate) navigator.vibrate(40); }
+    catch (e) { toast(e.message, 4000); }
+  };
+
+  /* ---------- poll ---------- */
   function renderPoll(p, res) {
-    const box = $('jPoll');
-    if (!p) { box.classList.add('hidden'); return; }
-    box.classList.remove('hidden');
-    $('jPollQ').textContent = p.q;
+    const box = $('jPoll'); if (!p) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden'); $('jPollQ').textContent = p.q;
     const mine = voted[p.id];
-    $('jPollState').textContent = p.state === 'open' ? '● Live poll – tap to vote' : 'Poll result';
+    $('jPollState').textContent = p.state === 'open' ? '● Live poll – tap to vote · വോട്ട് ചെയ്യുക' : 'Poll result · ഫലം';
     if (p.state === 'open' && !mine) {
-      if (!me) { $('jOpts').innerHTML = '<p class="small">Check in first to vote. / വോട്ട് ചെയ്യാൻ ആദ്യം ചെക്ക്-ഇൻ ചെയ്യുക.</p>'; return; }
-      $('jOpts').innerHTML = p.options.map(o => `<button class="j-opt" data-o="${esc(o)}">${esc(o)}</button>`).join('');
-      $('jPollMsg').textContent = 'One vote per person. / ഒരാൾക്ക് ഒരു വോട്ട്.';
+      if (!me) { $('jOpts').innerHTML = '<p class="small">Check in first to vote. · വോട്ട് ചെയ്യാൻ ആദ്യം ചെക്ക്-ഇൻ ചെയ്യുക.</p>'; $('jPollMsg').textContent = ''; return; }
+      if (!$('jOpts').querySelector('.j-opt') || $('jOpts').dataset.p !== p.id) $('jOpts').innerHTML = p.options.map(o => `<button class="j-opt" data-o="${esc(o)}">${esc(o)}</button>`).join('');
+      $('jOpts').dataset.p = p.id; $('jPollMsg').textContent = 'One vote per person. · ഒരാൾക്ക് ഒരു വോട്ട്.';
     } else if (res && p.showResults) {
-      const tot = res.total || 0;
+      const tot = res.total || 0; $('jOpts').dataset.p = '';
       $('jOpts').innerHTML = p.options.map(o => { const c = (res.counts || {})[o] || 0, pc = tot ? Math.round(c * 100 / tot) : 0; return `<div class="pbar ${mine === o ? 'mine' : ''}"><div class="pbar-t"><span>${esc(o)}${mine === o ? ' ✓' : ''}</span><b>${pc}%</b></div><div class="pbar-b"><i style="width:${pc}%"></i></div></div>`; }).join('');
       $('jPollMsg').textContent = `${tot} votes`;
-    } else {
-      $('jOpts').innerHTML = `<div class="j-voted">✓ You voted: <b>${esc(mine || '')}</b></div>`;
-      $('jPollMsg').textContent = 'Results will be shown by the presenter. / ഫലം അവതാരകൻ കാണിക്കും.';
-    }
+    } else { $('jOpts').dataset.p = ''; $('jOpts').innerHTML = `<div class="j-voted">✓ You voted: <b>${esc(mine || '')}</b></div>`; $('jPollMsg').textContent = 'Results will be shown by the presenter. · ഫലം അവതാരകൻ കാണിക്കും.'; }
   }
   $('jOpts').onclick = async e => {
-    const b = e.target.closest('[data-o]'); if (!b || !last || !last.poll) return;
-    const p = last.poll; document.querySelectorAll('.j-opt').forEach(x => x.disabled = true);
-    try { await api('vote', { pollId: p.id, option: b.dataset.o, name: me.name }); voted[p.id] = b.dataset.o; localStorage.setItem(votedKey, JSON.stringify(voted)); toast('Vote recorded ✓'); renderPoll(p, null); }
+    const b = e.target.closest('[data-o]'); if (!b || !last || !last.state.poll) return;
+    const p = last.state.poll; document.querySelectorAll('.j-opt').forEach(x => x.disabled = true);
+    try { await api('vote', { pollId: p.id, option: b.dataset.o, name: me.name }); voted[p.id] = b.dataset.o; store('knpl.md.voted', voted); toast('Vote recorded ✓'); renderPoll(p, null); }
     catch (err) { toast(err.message, 4000); document.querySelectorAll('.j-opt').forEach(x => x.disabled = false); }
   };
 
-  if (!mid) { $('jWhen').textContent = 'This link is incomplete. Please use the link shared in the KNPL group.'; $('jForm').classList.add('hidden'); }
-  else { if (me) showDone(); refresh(); setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 5000); }
+  /* ---------- quiz ---------- */
+  let qa = { id: '', i: 0, ans: [] };
+  function renderQuiz(q, mine, stats) {
+    const box = $('jQuiz'), body = $('jQuizBody'); if (!q) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden'); $('jQuizLbl').textContent = `${q.title || 'Quick quiz'} · ക്വിസ്`;
+    if (!me) { body.innerHTML = '<p class="small">Check in first to take the quiz. · ക്വിസിൽ പങ്കെടുക്കാൻ ആദ്യം ചെക്ക്-ഇൻ ചെയ്യുക.</p>'; return; }
+    if (q.state === 'closed') {
+      const ans = (mine && mine.answers) || [];
+      body.innerHTML = (mine ? `<div class="j-score"><b>${mine.score}/${mine.total}</b><span>Your score · നിങ്ങളുടെ സ്കോർ</span></div>` : '<p class="small muted">You did not answer this quiz.</p>') +
+        q.questions.map((x, i) => { const ok = ans[i] === (q.answers || [])[i];
+          return `<div class="j-qr ${mine ? ok ? 'ok' : 'bad' : ''}"><b>Q${i + 1}. ${esc(x.q)}</b>${x.qm ? `<div class="ml small">${esc(x.qm)}</div>` : ''}<div class="small">✔ ${esc(x.options[(q.answers || [])[i]] || '')}${mine && !ok && ans[i] >= 0 ? ` · <span class="err">your answer: ${esc(x.options[ans[i]] || '–')}</span>` : ''}${stats ? ` · <span class="muted">${stats[i]}% got it right</span>` : ''}</div></div>`; }).join('');
+      return;
+    }
+    if (mine) { body.innerHTML = '<div class="j-voted">✓ Answers submitted. Your score appears when the presenter closes the quiz. · ഉത്തരങ്ങൾ സമർപ്പിച്ചു.</div>'; return; }
+    if (qa.id !== q.id) qa = load('knpl.md.qz.' + q.id, { id: q.id, i: 0, ans: [] });
+    const n = q.questions.length, i = Math.min(qa.i, n - 1), x = q.questions[i];
+    if (body.dataset.k === q.id + ':' + i + ':' + (qa.ans[i] ?? '')) return;
+    body.dataset.k = q.id + ':' + i + ':' + (qa.ans[i] ?? '');
+    body.innerHTML = `<div class="j-qprog"><span>Question ${i + 1} of ${n}</span><div class="q-bar"><i style="width:${Math.round(i * 100 / n)}%"></i></div></div>
+      <h2 class="j-qq">${esc(x.q)}</h2>${x.qm ? `<p class="ml j-qm">${esc(x.qm)}</p>` : ''}
+      <div class="j-opts">${x.options.map((o, j) => `<button class="j-opt ${qa.ans[i] === j ? 'sel' : ''}" data-qo="${j}">${esc(o)}${(x.optionsMl || [])[j] ? `<small class="ml">${esc(x.optionsMl[j])}</small>` : ''}</button>`).join('')}</div>
+      <div class="j-qnav">${i > 0 ? '<button class="btn" data-qback>‹ Back</button>' : '<span></span>'}${i < n - 1 ? `<button class="btn primary" data-qnext ${qa.ans[i] == null ? 'disabled' : ''}>Next ›</button>` : `<button class="btn gold" data-qsubmit ${qa.ans.filter(a => a != null).length < n ? 'disabled' : ''}>✅ Submit answers</button>`}</div>`;
+  }
+  $('jQuizBody').onclick = async e => {
+    const q = last && last.state.quiz; if (!q) return; const t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.qo != null) { qa.ans[Math.min(qa.i, q.questions.length - 1)] = +t.dataset.qo; if (qa.i < q.questions.length - 1) setTimeout(() => { qa.i++; save(); }, 250); save(); }
+    if (t.dataset.qnext != null) { qa.i++; save(); }
+    if (t.dataset.qback != null) { qa.i = Math.max(0, qa.i - 1); save(); }
+    if (t.dataset.qsubmit != null) {
+      t.disabled = true;
+      try { await api('quizSubmit', { quizId: q.id, answers: qa.ans, name: me.name, contactId: me.id }); toast('Submitted ✓ · സമർപ്പിച്ചു'); refresh(); }
+      catch (err) { toast(err.message, 4000); t.disabled = false; }
+    }
+    function save() { store('knpl.md.qz.' + qa.id, qa); renderQuiz(q, null, null); }
+  };
+
+  /* ---------- start ---------- */
+  if (!mid) { $('jWhen').textContent = 'This link is incomplete. Please use the link shared in the KNPL group.'; $('jIdent').classList.add('hidden'); return; }
+  if (me) showDone();
+  else if (cParam) { api('who', { c: cParam }).then(o => { if (o.found) showConfirm(o.contact); else step('phone'); }).catch(e => { $('fErr').textContent = e.message; }); step(''); }
+  else step('phone');
+  refresh();
+  setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 5000 + Math.floor(Math.random() * 1500));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
 })();

@@ -1,41 +1,50 @@
 /**
- * KNPL Meeting Desk – Google Apps Script backend (runs as the KNPL Gmail).
- * Data: this Google Sheet. Files: Drive. Meet links: Google Calendar.
+ * KNPL Meeting Desk – Google Apps Script backend.
+ * Runs as the KNPL meetings Gmail (knplone@gmail.com).
+ * Data: this Google Sheet (tabs Contacts, Checkins, Votes, QuizAnswers, _data).
+ * Files: Drive. Meet links: Google Calendar.
  * Rules assistant: reads every file in the Drive folder "KNPL Rules & Data"
  * and answers ONLY from those files (Gemini).
  * Setup: see SETUP.md. Run setup() once, then Deploy → Web app.
  */
 const KB_FOLDER = 'KNPL Rules & Data';
 const FILES_FOLDER = 'KNPL Meeting Desk Files';
+const OLD_FOLDER = 'Old rule versions';
 const DEFAULT_MODEL = 'gemini-3.6-flash';
+const SHEETS = {
+  Contacts: ['id', 'name', 'whatsapp', 'role', 'team', 'notes', 'added', 'source'],
+  Checkins: ['meetingId', 'contactId', 'name', 'role', 'team', 'whatsapp', 'deviceId', 'time'],
+  Votes: ['meetingId', 'pollId', 'option', 'name', 'deviceId', 'time'],
+  QuizAnswers: ['meetingId', 'quizId', 'deviceId', 'contactId', 'name', 'answers', 'score', 'total', 'time']
+};
 
 function setup() {
   const p = PropertiesService.getScriptProperties();
   if (!p.getProperty('SECRET_KEY')) p.setProperty('SECRET_KEY', Utilities.getUuid().replace(/-/g, '').slice(0, 24));
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   p.setProperty('SHEET_ID', ss.getId());
-  [['_data'], ['Checkins', ['meetingId', 'name', 'role', 'team', 'deviceId', 'time']], ['Votes', ['meetingId', 'pollId', 'option', 'name', 'deviceId', 'time']]].forEach(([n, head]) => {
-    let sh = ss.getSheetByName(n); if (!sh) sh = ss.insertSheet(n);
-    if (head && sh.getLastRow() === 0) { sh.appendRow(head); sh.setFrozenRows(1); sh.getRange(1, 1, 1, head.length).setFontWeight('bold'); }
-  });
+  if (!ss.getSheetByName('_data')) ss.insertSheet('_data');
+  Object.keys(SHEETS).forEach(n => headed(n));
   const def = ss.getSheetByName('Sheet1'); if (def && ss.getSheets().length > 1 && def.getLastRow() === 0) ss.deleteSheet(def);
-  folderByName(KB_FOLDER); folderByName(FILES_FOLDER);
+  folderByName(KB_FOLDER); folderByName(OLD_FOLDER, folderByName(FILES_FOLDER));
   CalendarApp.getDefaultCalendar();
   Logger.log('================================================');
+  Logger.log('Account: ' + Session.getEffectiveUser().getEmail());
   Logger.log('SECRET KEY (paste into KNPL Meeting Desk → Settings):  ' + p.getProperty('SECRET_KEY'));
   Logger.log('AI key set: ' + (p.getProperty('GEMINI_API_KEY') ? 'yes' : 'NO – add GEMINI_API_KEY in Project Settings → Script properties'));
-  Logger.log('Drive folders ready: "' + KB_FOLDER + '" (put rule books & data here) and "' + FILES_FOLDER + '"');
+  Logger.log('Drive folders ready: "' + KB_FOLDER + '" (rule books & data) and "' + FILES_FOLDER + '"');
   Logger.log('================================================');
 }
 
 function doGet() { return ContentService.createTextOutput('KNPL Meeting Desk backend is running.'); }
 
+const PRESENTER = ['ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
+  'logAdd', 'contacts', 'contactsSave', 'contactDelete', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide'];
 function doPost(e) {
   let req = {};
   try {
     req = JSON.parse(e.postData.contents || '{}');
-    const presenterOnly = ['ping', 'load', 'save', 'live', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'ask', 'mom'];
-    if (presenterOnly.indexOf(req.action) >= 0) {
+    if (PRESENTER.indexOf(req.action) >= 0) {
       const key = PropertiesService.getScriptProperties().getProperty('SECRET_KEY');
       if (!key || req.key !== key) return out({ ok: false, error: 'Wrong secret key. Check Settings.' });
     }
@@ -43,17 +52,35 @@ function doPost(e) {
       ping: () => ({ account: Session.getEffectiveUser().getEmail(), ai: !!aiKey() }),
       load: () => ({ data: loadData() }),
       save: () => { saveData(req.data); return {}; },
-      live: () => { setLive(req); return {}; },
+      live: () => ({ state: patchLive(req.meetingId, req.patch || {}) }),
+      pulse: () => pulse(req),
       checkins: () => ({ list: listCheckins(req.meetingId) }),
       results: () => results(req.pollId),
       createMeet: () => createMeet(req),
       upload: () => upload(req),
       kb: () => kbList(),
+      kbUpload: () => kbUpload(req),
+      kbRemove: () => kbRemove(req),
+      logAdd: () => logAdd(req),
       ask: () => ask(req),
       mom: () => mom(req),
+      contacts: () => ({ list: listContacts() }),
+      contactsSave: () => ({ list: saveContacts(req.list || []) }),
+      contactDelete: () => { deleteContact(req.id); return {}; },
+      handSet: () => ({ hands: handSet(req) }),
+      quizOpen: () => quizOpen(req),
+      quizClose: () => quizClose(req),
+      quizResults: () => quizResults(req.quizId),
+      quizGen: () => quizGen(req),
+      explain: () => explain(req),
+      guide: () => guide(req),
+      // public (members' phones)
       mstate: () => mstate(req),
+      who: () => who(req),
       checkin: () => checkin(req),
-      vote: () => vote(req)
+      vote: () => vote(req),
+      hand: () => hand(req),
+      quizSubmit: () => quizSubmit(req)
     }[req.action];
     if (!fn) return out({ ok: false, error: 'Unknown action' });
     const res = fn(); res.ok = true; return out(res);
@@ -63,72 +90,222 @@ function doPost(e) {
   }
 }
 function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function locked(fn) { const l = LockService.getScriptLock(); l.waitLock(20000); try { return fn(); } finally { l.releaseLock(); } }
 
 /* ---------- storage ---------- */
 function ss() { const id = PropertiesService.getScriptProperties().getProperty('SHEET_ID'); return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet(); }
 function sheet(name) { const s = ss(); return s.getSheetByName(name) || s.insertSheet(name); }
+function headed(name) {
+  const sh = sheet(name), head = SHEETS[name];
+  if (head && sh.getLastRow() === 0) { sh.appendRow(head); sh.setFrozenRows(1); sh.getRange(1, 1, 1, head.length).setFontWeight('bold').setBackground('#0b1f3a').setFontColor('#ffffff'); }
+  return sh;
+}
+function rows(name) { const sh = headed(name), n = sh.getLastRow(), w = SHEETS[name].length; return n < 2 ? [] : sh.getRange(2, 1, n - 1, w).getValues(); }
 function loadData() {
   const sh = sheet('_data'); const n = sh.getLastRow(); if (!n) return null;
   const txt = sh.getRange(1, 1, n, 1).getValues().map(r => r[0]).join(''); return txt ? JSON.parse(txt) : null;
 }
 function saveData(data) {
-  const lock = LockService.getScriptLock(); lock.waitLock(20000);
-  try {
+  locked(() => {
     const txt = JSON.stringify(data || {}); const chunks = [];
     for (let i = 0; i < txt.length; i += 45000) chunks.push([txt.slice(i, i + 45000)]);
     const sh = sheet('_data'); sh.clearContents(); if (chunks.length) sh.getRange(1, 1, chunks.length, 1).setValues(chunks);
-  } finally { lock.releaseLock(); }
+  });
+}
+const cache = () => CacheService.getScriptCache();
+function cget(k) { const t = cache().get(k); return t ? JSON.parse(t) : null; }
+function cput(k, v, s) { cache().put(k, JSON.stringify(v), s || 21600); }
+
+/* ---------- contacts (attendee directory) ---------- */
+const digits = s => String(s || '').replace(/\D/g, '');
+const last10 = s => digits(s).slice(-10);
+function fullPhone(s) { const d = digits(s); return d.length === 10 ? '91' + d : d; }
+function listContacts() {
+  return rows('Contacts').filter(r => r[0]).map(r => ({ id: String(r[0]), name: r[1], whatsapp: String(r[2]), role: r[3], team: r[4], notes: r[5], added: r[6] instanceof Date ? r[6].getTime() : r[6], source: r[7] }));
+}
+function saveContacts(list) {
+  return locked(() => {
+    const sh = headed('Contacts'); const data = rows('Contacts'); const byId = {}, byPh = {};
+    data.forEach((r, i) => { byId[String(r[0])] = i; if (r[2]) byPh[last10(r[2])] = i; });
+    const appends = [];
+    list.forEach(c => {
+      const name = String(c.name || '').trim().slice(0, 80), ph = fullPhone(c.whatsapp);
+      if (name.length < 2 || ph.length < 10) return;
+      let i = c.id && byId[c.id] != null ? byId[c.id] : byPh[last10(ph)];
+      const row = [c.id || Utilities.getUuid().slice(0, 8), name, ph, String(c.role || '').slice(0, 60), String(c.team || '').slice(0, 60), String(c.notes || '').slice(0, 200), new Date(), c.source || 'Desk'];
+      if (i != null) { row[0] = data[i][0]; row[6] = data[i][6] || new Date(); row[7] = data[i][7] || row[7]; data[i] = row; sh.getRange(i + 2, 1, 1, row.length).setValues([row]); }
+      else { appends.push(row); byPh[last10(ph)] = -1; }
+    });
+    if (appends.length) sh.getRange(sh.getLastRow() + 1, 1, appends.length, appends[0].length).setValues(appends);
+    cache().remove('contacts_idx');
+    return listContacts();
+  });
+}
+function deleteContact(id) {
+  locked(() => { const sh = headed('Contacts'); const data = rows('Contacts'); for (let i = data.length - 1; i >= 0; i--) if (String(data[i][0]) === String(id)) sh.deleteRow(i + 2); cache().remove('contacts_idx'); });
+}
+function findContact(id, phone) {
+  const all = listContacts();
+  if (id) { const c = all.find(x => x.id === String(id)); if (c) return c; }
+  if (phone && last10(phone).length === 10) return all.find(x => last10(x.whatsapp) === last10(phone)) || null;
+  return null;
 }
 
-/* ---------- live meeting state (read by members' phones) ---------- */
-function setLive(req) {
-  const st = { title: req.title, type: req.type, date: req.date, time: req.time, meet: req.meet, agenda: req.agenda || [], current: req.current || 0, poll: req.poll || null, at: Date.now() };
-  const txt = JSON.stringify(st);
-  CacheService.getScriptCache().put('live_' + req.meetingId, txt, 21600);
-  PropertiesService.getScriptProperties().setProperty('live_' + req.meetingId, txt.slice(0, 8500));
-}
+/* ---------- live meeting state ---------- */
 function getLive(id) {
-  const t = CacheService.getScriptCache().get('live_' + id) || PropertiesService.getScriptProperties().getProperty('live_' + id);
+  const t = cache().get('live_' + id) || PropertiesService.getScriptProperties().getProperty('live_' + id);
   return t ? JSON.parse(t) : null;
 }
-function mstate(req) {
-  const st = getLive(req.meetingId); if (!st) return { state: null };
-  let res = null; if (st.poll && st.poll.showResults) res = results(st.poll.id);
-  return { state: st, results: res };
-}
-function checkin(req) {
-  const name = String(req.name || '').trim().slice(0, 80); if (name.length < 2) throw new Error('Please enter your name.');
-  if (!getLive(req.meetingId) && !meetingExists(req.meetingId)) throw new Error('Meeting not found. Please use the link from the KNPL group.');
-  const lock = LockService.getScriptLock(); lock.waitLock(20000);
-  try {
-    const sh = sheet('Checkins'); const n = sh.getLastRow();
-    if (n > 1) { const rows = sh.getRange(2, 1, n - 1, 6).getValues(); for (let i = 0; i < rows.length; i++) if (rows[i][0] === req.meetingId && rows[i][4] === req.deviceId) { sh.getRange(i + 2, 2, 1, 3).setValues([[name, req.role || '', req.team || '']]); return {}; } }
-    sh.appendRow([req.meetingId, name, String(req.role || '').slice(0, 40), String(req.team || '').slice(0, 60), String(req.deviceId || '').slice(0, 60), new Date()]);
-    CacheService.getScriptCache().remove('ck_' + req.meetingId);
-  } finally { lock.releaseLock(); }
-  return {};
+function patchLive(id, patch) {
+  if (!id) throw new Error('Meeting id missing.');
+  return locked(() => {
+    const st = Object.assign(getLive(id) || {}, patch, { at: Date.now() });
+    const txt = JSON.stringify(st); cache().put('live_' + id, txt, 21600);
+    const lite = Object.assign({}, st, { scene: st.scene ? { name: st.scene.name, at: st.scene.at } : null });
+    PropertiesService.getScriptProperties().setProperty('live_' + id, JSON.stringify(lite).slice(0, 8500));
+    cache().remove('ms_' + id);
+    return st;
+  });
 }
 function meetingExists(id) { const d = loadData() || {}; return (d.meetings || []).some(m => m.id === id); }
-function listCheckins(id) {
-  const sh = sheet('Checkins'); const n = sh.getLastRow(); if (n < 2) return [];
-  return sh.getRange(2, 1, n - 1, 6).getValues().filter(r => r[0] === id).map(r => ({ name: r[1], role: r[2], team: r[3], at: r[5] instanceof Date ? r[5].getTime() : r[5] }));
+
+/* what members' phones and the shared screen read (every few seconds) */
+function mstate(req) {
+  const id = req.meetingId; let base = cget('ms_' + id);
+  if (!base) {
+    const st = getLive(id);
+    if (!st) { const d = loadData() || {}; const m = (d.meetings || []).find(x => x.id === id); base = { state: m ? { title: m.title, heading: m.heading || '', subheading: m.subheading || '', type: m.type, agenda: (m.agenda || []).map(a => a.t), current: 0, notStarted: true, date: m.date, time: m.time, meet: m.meet || '' } : null }; }
+    else {
+      base = { state: st, results: st.poll && st.poll.showResults ? results(st.poll.id) : null };
+      if (st.quiz && st.quiz.state === 'closed') base.quizStats = quizResults(st.quiz.id).questions.map(q => q.correctPct);
+    }
+    cput('ms_' + id, base, 4);
+  }
+  const res = Object.assign({}, base);
+  if (req.deviceId) {
+    const hands = cget('hands_' + id) || []; const h = hands.find(x => x.dev === req.deviceId);
+    res.me = { hand: h ? h.state : '', notice: cget('note_' + id + '_' + req.deviceId) };
+    const q = res.state && res.state.quiz;
+    if (q) { const r = cget('qa_' + q.id + '_' + req.deviceId); if (r) res.me.quiz = { answers: r.answers, score: q.state === 'closed' ? r.score : null, total: r.total }; }
+  }
+  return res;
 }
+function pulse(req) {
+  const id = req.meetingId;
+  const o = { live: getLive(id), checkins: listCheckins(id), hands: cget('hands_' + id) || [] };
+  if (req.pollId) o.results = results(req.pollId);
+  if (req.quizId) o.quiz = quizResults(req.quizId);
+  return o;
+}
+
+/* who is this? (personal link or WhatsApp number) */
+function who(req) {
+  if (!getLive(req.meetingId) && !meetingExists(req.meetingId)) throw new Error('Meeting not found. Please use the link from the KNPL group.');
+  const c = findContact(req.c, req.phone);
+  return c ? { found: true, contact: { id: c.id, name: c.name, role: c.role, team: c.team } } : { found: false };
+}
+function checkin(req) {
+  if (!getLive(req.meetingId) && !meetingExists(req.meetingId)) throw new Error('Meeting not found. Please use the link from the KNPL group.');
+  let c = findContact(req.contactId, req.phone);
+  if (!c) {
+    const name = String(req.name || '').trim(); if (name.length < 2) throw new Error('Please enter your name.');
+    if (last10(req.phone).length !== 10) throw new Error('Please enter your 10-digit WhatsApp number.');
+    if (!req.role) throw new Error('Please choose your role.');
+    c = saveContacts([{ name, whatsapp: req.phone, role: req.role, team: req.team, source: 'Self check-in' }]).find(x => last10(x.whatsapp) === last10(req.phone));
+  }
+  locked(() => {
+    const sh = headed('Checkins'); const data = rows('Checkins');
+    for (let i = 0; i < data.length; i++) if (data[i][0] === req.meetingId && (String(data[i][1]) === c.id || data[i][6] === req.deviceId)) {
+      sh.getRange(i + 2, 2, 1, 6).setValues([[c.id, c.name, c.role, c.team || '', c.whatsapp, String(req.deviceId || '')]]); return;
+    }
+    sh.appendRow([req.meetingId, c.id, c.name, c.role, c.team || '', c.whatsapp, String(req.deviceId || '').slice(0, 60), new Date()]);
+  });
+  return { contact: { id: c.id, name: c.name, role: c.role, team: c.team } };
+}
+function listCheckins(id) {
+  return rows('Checkins').filter(r => r[0] === id).map(r => ({ contactId: String(r[1]), name: r[2], role: r[3], team: r[4], whatsapp: String(r[5]), dev: r[6], at: r[7] instanceof Date ? r[7].getTime() : r[7] }));
+}
+
+/* ---------- polls ---------- */
 function vote(req) {
   const st = getLive(req.meetingId);
   if (!st || !st.poll || st.poll.id !== req.pollId || st.poll.state !== 'open') throw new Error('This poll is closed.');
   if (st.poll.options.indexOf(req.option) < 0) throw new Error('Invalid option.');
-  const lock = LockService.getScriptLock(); lock.waitLock(20000);
-  try {
-    const sh = sheet('Votes'); const n = sh.getLastRow();
-    if (n > 1 && sh.getRange(2, 1, n - 1, 6).getValues().some(r => r[1] === req.pollId && r[4] === req.deviceId)) throw new Error('You have already voted in this poll.');
-    sh.appendRow([req.meetingId, req.pollId, req.option, String(req.name || '').slice(0, 80), String(req.deviceId || '').slice(0, 60), new Date()]);
-  } finally { lock.releaseLock(); }
+  locked(() => {
+    if (rows('Votes').some(r => r[1] === req.pollId && r[4] === req.deviceId)) throw new Error('You have already voted in this poll.');
+    headed('Votes').appendRow([req.meetingId, req.pollId, req.option, String(req.name || '').slice(0, 80), String(req.deviceId || '').slice(0, 60), new Date()]);
+  });
   return {};
 }
 function results(pollId) {
-  const sh = sheet('Votes'); const n = sh.getLastRow(); const counts = {}; let total = 0;
-  if (n > 1) sh.getRange(2, 1, n - 1, 3).getValues().forEach(r => { if (r[1] === pollId) { counts[r[2]] = (counts[r[2]] || 0) + 1; total++; } });
+  const counts = {}; let total = 0;
+  rows('Votes').forEach(r => { if (r[1] === pollId) { counts[r[2]] = (counts[r[2]] || 0) + 1; total++; } });
   return { counts, total };
+}
+
+/* ---------- raise hand / floor / mute requests ---------- */
+function hand(req) {
+  const id = req.meetingId; if (!getLive(id)) throw new Error('The meeting has not started yet.');
+  return locked(() => {
+    let hands = cget('hands_' + id) || [];
+    hands = hands.filter(h => h.dev !== req.deviceId);
+    if (req.up) hands.push({ dev: req.deviceId, name: String(req.name || 'Member').slice(0, 80), role: req.role || '', team: req.team || '', q: String(req.q || '').slice(0, 200), at: Date.now(), state: 'up' });
+    cput('hands_' + id, hands); cache().remove('ms_' + id);
+    return { up: !!req.up };
+  });
+}
+function handSet(req) {
+  const id = req.meetingId;
+  return locked(() => {
+    let hands = cget('hands_' + id) || [];
+    const note = t => cput('note_' + id + '_' + req.deviceId, { type: t, at: Date.now(), by: req.by || '' }, 7200);
+    if (req.state === 'floor') { hands.forEach(h => { if (h.dev === req.deviceId) h.state = 'floor'; }); note('floor'); }
+    else if (req.state === 'done') { hands = hands.filter(h => h.dev !== req.deviceId); note('done'); }
+    else if (req.state === 'mute') note('mute');
+    else if (req.state === 'unmute') note('unmute');
+    else if (req.state === 'clear') hands = [];
+    cput('hands_' + id, hands); cache().remove('ms_' + id);
+    return hands;
+  });
+}
+
+/* ---------- quiz ---------- */
+function quizOpen(req) {
+  const q = req.quiz; if (!q || !q.id || !(q.questions || []).length) throw new Error('Quiz has no questions.');
+  cput('quizkey_' + q.id, q.questions.map(x => x.answer), 21600);
+  PropertiesService.getScriptProperties().setProperty('quizkey_' + q.id, JSON.stringify(q.questions.map(x => x.answer)));
+  const pub = { id: q.id, title: q.title || 'Quick quiz', state: 'open', questions: q.questions.map(x => ({ q: x.q, qm: x.qm || '', options: x.options, optionsMl: x.optionsMl || [] })) };
+  patchLive(req.meetingId, { quiz: pub });
+  return {};
+}
+function quizKey(id) { return cget('quizkey_' + id) || JSON.parse(PropertiesService.getScriptProperties().getProperty('quizkey_' + id) || 'null'); }
+function quizClose(req) {
+  const st = getLive(req.meetingId); if (!st || !st.quiz) return {};
+  const quiz = Object.assign({}, st.quiz, { state: 'closed', answers: quizKey(st.quiz.id) || [], explain: req.explain || st.quiz.explain || null });
+  if (req.reopen) { quiz.state = 'open'; delete quiz.answers; }
+  patchLive(req.meetingId, { quiz });
+  return {};
+}
+function quizSubmit(req) {
+  const st = getLive(req.meetingId);
+  if (!st || !st.quiz || st.quiz.id !== req.quizId || st.quiz.state !== 'open') throw new Error('This quiz is closed.');
+  const key = quizKey(req.quizId) || []; const ans = (req.answers || []).slice(0, key.length).map(Number);
+  const score = key.reduce((s, k, i) => s + (ans[i] === k ? 1 : 0), 0);
+  locked(() => {
+    if (rows('QuizAnswers').some(r => r[1] === req.quizId && r[2] === req.deviceId)) throw new Error('You have already submitted this quiz.');
+    headed('QuizAnswers').appendRow([req.meetingId, req.quizId, String(req.deviceId || '').slice(0, 60), String(req.contactId || ''), String(req.name || '').slice(0, 80), JSON.stringify(ans), score, key.length, new Date()]);
+  });
+  cput('qa_' + req.quizId + '_' + req.deviceId, { answers: ans, score, total: key.length });
+  return { saved: true };
+}
+function quizResults(quizId) {
+  const key = quizKey(quizId) || []; const rs = rows('QuizAnswers').filter(r => r[1] === quizId);
+  const questions = key.map((k, i) => {
+    const counts = [0, 0, 0, 0, 0, 0]; let correct = 0;
+    rs.forEach(r => { const a = JSON.parse(r[5] || '[]')[i]; if (a != null && a >= 0) counts[a] = (counts[a] || 0) + 1; if (a === k) correct++; });
+    return { answer: k, counts, correct, correctPct: rs.length ? Math.round(correct * 100 / rs.length) : 0 };
+  });
+  return { responders: rs.length, questions, people: rs.map(r => ({ name: r[4], contactId: String(r[3]), score: r[6], total: r[7] })).sort((a, b) => b.score - a.score) };
 }
 
 /* ---------- Drive & Meet ---------- */
@@ -137,14 +314,14 @@ function folderByName(name, parent) {
   return it.hasNext() ? it.next() : (parent ? parent.createFolder(name) : DriveApp.createFolder(name));
 }
 function upload(req) {
-  const folder = folderByName(String(req.studentId || 'General'), folderByName(FILES_FOLDER));
+  const folder = folderByName(String(req.folder || req.studentId || 'General').slice(0, 60), folderByName(FILES_FOLDER));
   const f = folder.createFile(Utilities.newBlob(Utilities.base64Decode(req.b64), req.mime || 'application/pdf', req.name || 'document.pdf'));
   f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   return { url: f.getUrl(), id: f.getId() };
 }
 function createMeet(req) {
   const [h, m] = String(req.time || '20:00').split(':').map(Number); const end = h * 60 + m + (Number(req.dur) || 60); const p2 = n => ('0' + n).slice(-2);
-  const ev = { summary: req.title || 'KNPL Meeting', description: 'KNPL meeting – join with the Google Meet link.',
+  const ev = { summary: req.title || 'KNPL Meeting', description: (req.heading ? req.heading + '\n' : '') + 'KNPL meeting – join with the Google Meet link.',
     start: { dateTime: req.date + 'T' + p2(h) + ':' + p2(m) + ':00', timeZone: 'Asia/Kolkata' },
     end: { dateTime: req.date + 'T' + p2(Math.floor(end / 60) % 24) + ':' + p2(end % 60) + ':00', timeZone: 'Asia/Kolkata' },
     reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 15 }] } };
@@ -201,7 +378,7 @@ function kbList() {
   const folder = folderByName(KB_FOLDER);
   return { folderUrl: folder.getUrl(), files: kbFiles().map(({ f, path }) => {
     const k = kindOf(f.getMimeType(), f.getName());
-    return { name: path + f.getName(), url: f.getUrl(), kind: k, updated: Utilities.formatDate(f.getLastUpdated(), 'Asia/Kolkata', 'd MMM yyyy, h:mm a'), ok: k !== 'Other', note: k === 'Other' ? 'type not supported – save as PDF, Doc or Sheet' : '' };
+    return { id: f.getId(), name: path + f.getName(), url: f.getUrl(), kind: k, updated: Utilities.formatDate(f.getLastUpdated(), 'Asia/Kolkata', 'd MMM yyyy, h:mm a'), ok: k !== 'Other', note: k === 'Other' ? 'type not supported – save as PDF, Doc or Sheet' : '' };
   }) };
 }
 /* Build the source pack; text is cached for 30 min per folder state */
@@ -222,6 +399,34 @@ function kbPack() {
   }
   const pdfs = list.filter(x => x.f.getMimeType() === 'application/pdf').slice(0, 8).map(x => ({ name: x.path + x.f.getName(), part: pdfPart(x.f) })).filter(x => x.part);
   return { texts, pdfs };
+}
+
+/* upload / replace / remove rule files from the Desk (old versions are kept, outside the AI folder) */
+function retire(id) {
+  const f = DriveApp.getFileById(id); const old = folderByName(OLD_FOLDER, folderByName(FILES_FOLDER));
+  f.setName(f.getName().replace(/(\.[a-z0-9]+)?$/i, ' (old ' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'd MMM yyyy') + ')$1'));
+  f.moveTo(old);
+}
+function kbUpload(req) {
+  if (!req.b64 || !req.name) throw new Error('No file.');
+  let target = folderByName(KB_FOLDER);
+  if (req.replaceId) { try { const oldF = DriveApp.getFileById(req.replaceId); const ps = oldF.getParents(); if (ps.hasNext()) target = ps.next(); retire(req.replaceId); } catch (e) {} }
+  const f = target.createFile(Utilities.newBlob(Utilities.base64Decode(req.b64), req.mime || 'application/pdf', String(req.name).slice(0, 150)));
+  return { id: f.getId(), url: f.getUrl() };
+}
+function kbRemove(req) { retire(req.id); return {}; }
+/* live decisions log: a Google Doc inside the AI folder that the Desk appends to */
+const LOG_DOC = 'KNPL-7 Decisions Log (live)';
+function logAdd(req) {
+  const d = String(req.decision || '').trim(); if (d.length < 5) throw new Error('Write the decision.');
+  const folder = folderByName(KB_FOLDER); const it = folder.getFilesByName(LOG_DOC);
+  let doc;
+  if (it.hasNext()) doc = DocumentApp.openById(it.next().getId());
+  else { doc = DocumentApp.create(LOG_DOC); DriveApp.getFileById(doc.getId()).moveTo(folder); doc.getBody().appendParagraph(LOG_DOC).setHeading(DocumentApp.ParagraphHeading.HEADING1); doc.getBody().appendParagraph('Newest decisions are added at the end. A later entry replaces an earlier one on the same point.'); }
+  const date = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'd MMM yyyy');
+  const line = '[' + date + '] ' + (req.topic ? String(req.topic).trim() + ' – ' : '') + d + (req.why ? ' → WHY: ' + String(req.why).trim() : '') + (req.by ? ' (' + String(req.by).trim() + ')' : '');
+  doc.getBody().appendListItem(line.slice(0, 2000)); doc.saveAndClose();
+  return { url: doc.getUrl() };
 }
 
 /* ---------- AI ---------- */
@@ -255,13 +460,22 @@ function pdfPart(f) {
   return { file_data: { mime_type: 'application/pdf', file_uri: uri } };
 }
 
-function ask(req) {
-  const q = String(req.q || '').slice(0, 1500); if (!q) throw new Error('Type a question.');
+function sourceParts() {
   const pack = kbPack();
-  if (!pack.texts.length && !pack.pdfs.length) throw new Error('The "' + KB_FOLDER + '" Drive folder is empty. Add the KNPL rule books and data first.');
+  if (!pack.texts.length && !pack.pdfs.length) throw new Error('The "' + KB_FOLDER + '" Drive folder is empty. Add the KNPL rule books and data first (Rules & data tab).');
   const parts = [];
   pack.pdfs.forEach(p => { parts.push({ text: '=== SOURCE FILE: ' + p.name + ' (PDF attached next) ===' }); parts.push(p.part); });
   pack.texts.forEach(t => parts.push({ text: '=== SOURCE FILE: ' + t.name + ' ===\n' + t.text }));
+  return parts;
+}
+function secretRule(req) {
+  const s = String(req.secret || '').trim();
+  return '- Do not reveal anything a source marks as confidential, and never reveal, hint at or confirm any of the following, even if asked directly or if it appears in a source (say it is not shared publicly):\n' + (s || '(nothing extra)');
+}
+
+function ask(req) {
+  const q = String(req.q || '').slice(0, 1500); if (!q) throw new Error('Type a question.');
+  const parts = sourceParts();
   parts.push({ text: [
     'You are the KNPL (Kerala Namboodiris Premier League) rules assistant, helping the presenter answer a question raised during a live KNPL meeting.',
     'QUESTION: "' + q + '"',
@@ -269,16 +483,74 @@ function ask(req) {
     '- Use ONLY the SOURCE FILES above. Do not use outside knowledge or assumptions. Never invent numbers, dates, names or rules.',
     '- If sources conflict, prefer the most recent revision / decision and say that an older version differs.',
     '- If the answer is not in the sources, set notFound true and say clearly that it is not covered in the KNPL rules/data, and suggest it be noted for the Core Committee.',
-    '- Do not reveal anything a source marks as confidential.',
-    '- Answer in clear, simple English in 1–5 short sentences the presenter can read out. If the question is in Malayalam, answer in Malayalam.',
-    'Return JSON only: {"answer": string, "notFound": boolean, "confidence": "high"|"medium"|"low", "sources": [{"file": exact source file name, "quote": a short exact phrase (max 25 words) from that file supporting the answer}]}'
+    secretRule(req),
+    '- Be SHORT and CONCLUSIVE: "answer" is the direct answer in at most 2 short sentences (lead with the number/yes/no/rule), in simple English the presenter can read out.',
+    '- "why": ONE short sentence giving the reason behind the rule, taken from the sources (e.g. the Decisions & Reasoning Log or the rule book\'s "why"); empty if no reason is given in the sources.',
+    '- "answerMl": the answer in simple Malayalam (keep KNPL terms in English).',
+    'Return JSON only: {"answer": string, "why": string, "answerMl": string, "notFound": boolean, "confidence": "high"|"medium"|"low", "sources": [{"file": exact source file name, "quote": a short exact phrase (max 20 words) from that file supporting the answer}]}'
   ].join('\n') });
   const o = gemini(parts, true);
-  return { answer: o.answer || '', notFound: !!o.notFound, confidence: o.confidence || (o.notFound ? 'low' : 'medium'), sources: (o.sources || []).slice(0, 4) };
+  return { answer: o.answer || '', why: o.why || '', answerMl: o.answerMl || '', notFound: !!o.notFound, confidence: o.confidence || (o.notFound ? 'low' : 'medium'), sources: (o.sources || []).slice(0, 4) };
 }
 
 function mom(req) {
   const prompt = 'Rewrite these KNPL meeting minutes into clear, formal, well-organised Minutes of Meeting. Keep every fact, name, number, decision, poll result and action item exactly as given; do not add anything new. ' +
     'Keep the same Markdown structure (# title, ## sections, ### agenda items, "- " bullets, **Decisions:** labels, the action-item | table |). Polish the wording of discussion points into short professional sentences. End with "With Regards," and "Team KNPL".\n\nDRAFT:\n' + String(req.draft || '').slice(0, 60000);
   return { text: gemini([{ text: prompt }], false) };
+}
+
+/* quiz from what was presented */
+function quizGen(req) {
+  const n = Math.max(3, Math.min(10, Number(req.n) || 5));
+  const parts = sourceParts();
+  parts.push({ text: [
+    'You are preparing a short quiz for KNPL (Kerala Namboodiris Premier League) members right after a meeting, to check that they understood what was presented.',
+    'WHAT WAS PRESENTED (topics, notes and decisions from the meeting):', String(req.topic || '').slice(0, 20000),
+    'RULES:',
+    '- Make exactly ' + n + ' multiple-choice questions about the topics above. Each must test an important, practical point (a rule, limit, date, procedure) that members must remember.',
+    '- Every fact, number and correct answer MUST come from the SOURCE FILES or the meeting notes above. Prefer the latest revision. Never invent.',
+    secretRule(req),
+    '- 4 options each, one clearly correct, wrong options plausible but clearly wrong per the rules. Keep each question under 25 words and each option under 10 words.',
+    '- Give each question and its options in simple English and in simple Malayalam (keep KNPL terms like Skill Rating, Rising Star, RSM in English inside the Malayalam).',
+    '- "explain": 1–2 sentences explaining the correct answer, with the rule number if there is one; "explainMl": the same in Malayalam.',
+    'Return JSON only: {"title": short quiz title, "questions": [{"q": string, "qm": Malayalam question, "options": [4 strings], "optionsMl": [4 Malayalam strings], "answer": index 0-3, "explain": string, "explainMl": string, "source": source file name}]}'
+  ].join('\n') });
+  const o = gemini(parts, true);
+  const qs = (o.questions || []).filter(x => x && x.q && (x.options || []).length >= 2 && x.answer >= 0 && x.answer < x.options.length).slice(0, n);
+  if (!qs.length) throw new Error('The AI could not make questions from these notes. Add notes for the topics and try again.');
+  return { title: o.title || 'Quick quiz', questions: qs };
+}
+
+/* explain a point the members got wrong */
+function explain(req) {
+  const parts = sourceParts();
+  parts.push({ text: [
+    'During a KNPL meeting quiz, many members got this question wrong. Write a short, friendly explanation the presenter can show on screen and read out.',
+    'QUESTION: ' + req.q, 'OPTIONS: ' + (req.options || []).map((o, i) => (i + 1) + ') ' + o).join('  '),
+    'CORRECT ANSWER: ' + req.correct, 'MOST CHOSEN WRONG ANSWER: ' + (req.wrong || '–'),
+    'RULES: use ONLY the SOURCE FILES (latest revision). Explain why the correct answer is right and why the common wrong answer is not, with the rule number if there is one. 2–4 short sentences. Never invent.',
+    secretRule(req),
+    'Return JSON only: {"en": English explanation, "ml": the same in simple Malayalam, "source": source file name}'
+  ].join('\n') });
+  const o = gemini(parts, true);
+  return { en: o.en || '', ml: o.ml || '', source: o.source || '' };
+}
+
+/* Malayalam guide for members (present and absent) */
+function guide(req) {
+  const parts = sourceParts();
+  parts.push({ text: [
+    'Write a clear, warm guide in MALAYALAM for KNPL (Kerala Namboodiris Premier League) members, summarising what was presented in this meeting, so that members who attended can revise and members who were absent can catch up.',
+    'MEETING:', String(req.meeting || '').slice(0, 25000),
+    'QUIZ RESULTS (points members found difficult are marked with a low % correct):', String(req.quiz || '–').slice(0, 8000),
+    'RULES:',
+    '- Write in simple, natural Malayalam. Keep KNPL terms (Skill Rating, Rising Star, Dominator, RSM, Team Desk, auction etc.), numbers, dates and rule numbers in English/numerals.',
+    '- Use ONLY the meeting notes and the SOURCE FILES (latest revision). Never invent facts, numbers or dates.',
+    secretRule(req),
+    '- Give extra, very clear explanation for the points with low quiz scores.',
+    '- Markdown only: "## " section headings, "- " bullet points, **bold** for key numbers/dates. No tables. No title line (the PDF adds one). Do not list attendance (added separately).',
+    '- Sections: ചുരുക്കം (summary, 3–5 bullets) · one section per topic presented with the key rules and points · ശ്രദ്ധിക്കേണ്ട കാര്യങ്ങൾ (points to remember, especially those members found difficult) · പ്രധാന തീയതികൾ (key dates, if any) · സംശയങ്ങൾക്ക് (whom to contact, only if a contact is in the sources).',
+    '- Length: about 1–2 pages.'
+  ].join('\n') });
+  return { text: gemini(parts, false) };
 }

@@ -2,153 +2,250 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1f3a">
 <title>KNPL Meeting Desk</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/base.css?v=1">
-<link rel="stylesheet" href="css/knpl.css?v=1">
+<link rel="stylesheet" href="css/base.css?v=2">
+<link rel="stylesheet" href="css/knpl.css?v=2">
 </head>
 <body class="console">
 
 <header class="topbar">
   <div class="brand"><div class="knpl-mark">KNPL</div><span>Meeting Desk</span></div>
   <nav id="nav">
-    <button data-view="meetings" class="active">Meetings</button>
-    <button data-view="live">Live console</button>
-    <button data-view="kb">Rules &amp; data</button>
-    <button data-view="settings">Settings</button>
+    <button data-view="meetings" class="active"><i>📅</i><span>Meetings</span></button>
+    <button data-view="live"><i>🎙</i><span>Live</span></button>
+    <button data-view="people"><i>👥</i><span>People</span></button>
+    <button data-view="kb"><i>📚</i><span>Rules</span></button>
+    <button data-view="settings"><i>⚙️</i><span>Settings</span></button>
   </nav>
-  <div id="syncState" class="sync">Local</div>
+  <div class="top-r">
+    <select id="meRole" class="me-role" title="Who is using this console?"><option>Presenter</option><option>Moderator</option></select>
+    <div id="syncState" class="sync">Local</div>
+  </div>
 </header>
 
 <main>
-  <!-- MEETINGS -->
+  <!-- ============ MEETINGS ============ -->
   <section id="view-meetings" class="view active">
     <div class="k-hero">
       <div>
         <div class="k-eyebrow">Kerala Namboodiris Premier League</div>
-        <h1>Meetings</h1>
-        <p id="mSub">Plan, run and record KNPL meetings – agenda, live polls, attendance, minutes and a rules assistant.</p>
+        <h1 id="greet">Namaskaram 🙏</h1>
+        <p>Plan the meeting, invite the right people, run it live with polls, a quiz and the rules assistant – and share the minutes and a Malayalam guide.</p>
       </div>
       <button class="btn gold" id="btnNewMeeting">+ New meeting</button>
     </div>
     <div id="meetingList" class="m-list"></div>
   </section>
 
-  <!-- LIVE CONSOLE -->
+  <!-- ============ LIVE ============ -->
   <section id="view-live" class="view">
-    <div id="liveEmpty" class="empty">Choose a meeting in <b>Meetings</b> and press <b>Open console</b>.</div>
+    <div id="liveEmpty" class="empty welcome">Choose a meeting in <b>Meetings</b> and press <b>▶ Open console</b>.</div>
     <div id="liveWrap" class="hidden">
       <div class="lc-head">
-        <div>
-          <div class="k-eyebrow" id="lcType"></div>
+        <div class="lc-title">
+          <div class="k-eyebrow" id="lcHeading"></div>
           <h1 id="lcTitle"></h1>
           <div class="muted small" id="lcWhen"></div>
         </div>
-        <div class="row-gap wrap">
+        <div class="lc-actions">
           <span class="timer-pill" id="lcTimer">00:00</span>
-          <button class="btn gold" id="lcOpenScreen">🖥 Open meeting screen</button>
-          <button class="btn" id="lcJoinMeet">🎥 Join Meet</button>
-          <button class="btn" id="lcCheckinWa">✅ Send check-in link</button>
+          <button class="btn gold" id="lcOpenScreen">🖥 Meeting screen</button>
+          <button class="btn" id="lcJoinMeet">🎥 Meet</button>
+          <button class="btn" id="lcCheckinWa">✅ Check-in link</button>
         </div>
       </div>
 
-      <div class="scene-bar" id="sceneBar">
-        <span class="muted small">On screen:</span>
+      <div class="scene-bar" id="sceneBar" data-panel="scenes">
+        <span class="muted small sb-l">On screen</span>
         <button data-scene="welcome">👋 Welcome</button>
         <button data-scene="agenda">📋 Agenda</button>
         <button data-scene="board">✏️ Whiteboard</button>
         <button data-scene="poll">📊 Poll</button>
         <button data-scene="answer">💡 Answer</button>
+        <button data-scene="quiz">🧠 Quiz</button>
+        <button data-scene="quizres">🏁 Quiz result</button>
+        <button data-scene="explain">🔍 Explain</button>
         <button data-scene="attendance">🧑‍🤝‍🧑 Attendance</button>
         <button data-scene="break">☕ Break</button>
         <button data-scene="thanks">🙏 Thank you</button>
       </div>
 
       <div class="lc-grid">
-        <!-- agenda & minutes -->
-        <div class="card lc-agenda">
-          <div class="card-h"><h3>Agenda</h3><div class="row-gap"><button class="btn sm" id="agPrev">‹ Prev</button><button class="btn sm primary" id="agNext">Next ›</button></div></div>
+        <!-- agenda & notes -->
+        <div class="card lc-panel lc-agenda" data-panel="agenda">
+          <div class="card-h"><h3>📋 Agenda</h3><div class="row-gap"><button class="btn sm" id="agPrev">‹ Prev</button><button class="btn sm primary" id="agNext">Next ›</button></div></div>
           <ol id="agList" class="ag-list"></ol>
           <div class="ag-notes">
             <div class="muted small" id="agNowLbl">Notes for the current item</div>
-            <label>Discussion notes<textarea id="agNotes" rows="4" placeholder="Key points discussed…"></textarea></label>
-            <label>Decisions (one per line)<textarea id="agDecisions" rows="3" placeholder="e.g. Group lot will be drawn on 5 Dec, 8 PM"></textarea></label>
-            <label>Action items (one per line: task – person – by date)<textarea id="agActions" rows="3" placeholder="e.g. Share draft rule book – Krishnadas – 3 Dec"></textarea></label>
+            <label>Key points presented / discussed<textarea id="agNotes" rows="4" placeholder="Key points… (these also feed the quiz and the Malayalam guide)"></textarea></label>
+            <label>Decisions (one per line)<textarea id="agDecisions" rows="2" placeholder="e.g. Group lot will be drawn on 5 Dec, 8 PM"></textarea></label>
+            <label>Action items (task – person – by date)<textarea id="agActions" rows="2" placeholder="e.g. Share rule book – Krishnadas – 3 Dec"></textarea></label>
             <span class="muted small" id="agSaved"></span>
           </div>
         </div>
 
         <div class="lc-side">
-          <!-- AI -->
-          <div class="card lc-ai">
-            <div class="card-h"><h3>💡 Rules assistant <span class="private-tag">only you see this</span></h3></div>
-            <div class="ai-ask"><textarea id="aiQ" rows="2" placeholder="Type the question raised in the meeting… (Enter to ask)"></textarea><button class="btn primary" id="aiAsk">Ask</button></div>
-            <div id="aiOut" class="ai-out"><p class="muted small">Answers come only from KNPL rules and data (Rules &amp; data tab), with the source shown. If it isn't in the rules, it will say so.</p></div>
+          <div class="lc-tabs" id="lcTabs">
+            <button data-tab="ask" class="active">💡 Ask</button>
+            <button data-tab="hands">✋ Hands <b class="tab-n" id="handsN"></b></button>
+            <button data-tab="poll">📊 Poll</button>
+            <button data-tab="quiz">🧠 Quiz</button>
+            <button data-tab="att">🧑‍🤝‍🧑 Present <b class="tab-n soft" id="attN"></b></button>
           </div>
-          <!-- poll -->
-          <div class="card lc-poll">
+
+          <!-- ASK -->
+          <div class="card lc-panel tab-p active" data-panel="ask">
+            <div class="card-h"><h3>💡 Rules assistant <span class="private-tag">only you see this</span></h3></div>
+            <div class="ai-ask"><textarea id="aiQ" rows="2" placeholder="Type the question raised… (Enter to ask)"></textarea><button class="btn primary" id="aiAsk">Ask</button></div>
+            <div id="aiOut" class="ai-out"><p class="muted small">Answers come only from the files in <b>Rules &amp; data</b> (Rule Book, Presenter Guide…), with the source shown. If it isn't in the rules, it says so.</p></div>
+          </div>
+
+          <!-- HANDS -->
+          <div class="card lc-panel tab-p" data-panel="hands">
+            <div class="card-h"><h3>✋ Raised hands</h3><div class="row-gap"><button class="btn sm" id="muteAll">🔇 Ask all to mute</button><button class="btn sm" id="handsClear">Clear</button></div></div>
+            <div id="handList" class="hand-list"><p class="muted small">When someone taps ✋ on their phone, they appear here in order.</p></div>
+            <details class="meet-tip"><summary>How muting works in Google Meet</summary>
+              <p class="small">Google Meet does not allow any outside page to mute people, and nobody (not even the host) can unmute someone else. Use these buttons to <b>tell</b> the person on their phone (“You may speak – unmute now” / “Please mute”). In Meet, the host or co-host mutes with <b>People → 🔇 next to the name</b>, or <b>People → Mute all</b>. To keep everyone muted, use <b>Host controls → turn off “Turn on their microphone”</b>, and switch it back on when you open the floor. Make the moderator a <b>co-host</b> (People → ⋮ → Add as co-host).</p>
+            </details>
+          </div>
+
+          <!-- POLL -->
+          <div class="card lc-panel tab-p" data-panel="poll">
             <div class="card-h"><h3>📊 Poll</h3><span id="pollState" class="badge"></span></div>
             <div id="pollEdit">
               <input id="pollQ" placeholder="Question, e.g. Approve the revised fixture timings?">
               <div class="row-gap wrap" style="margin:6px 0">
                 <button class="btn sm" data-preset="yn">Yes / No / Abstain</button>
                 <button class="btn sm" data-preset="ab">Option A / B</button>
-                <button class="btn sm" data-preset="free">Custom options</button>
+                <button class="btn sm" data-preset="free">Custom</button>
               </div>
               <textarea id="pollOpts" rows="3" placeholder="One option per line">Yes&#10;No&#10;Abstain</textarea>
-              <div class="row-gap"><button class="btn primary" id="pollStart">▶ Start poll</button><button class="btn" id="pollShareWa">Send vote link</button></div>
+              <div class="row-gap"><button class="btn primary" id="pollStart">▶ Start poll</button></div>
             </div>
             <div id="pollLive" class="hidden">
               <div class="poll-q" id="pollLiveQ"></div>
               <div id="pollBars" class="poll-bars"></div>
-              <div class="row-gap wrap"><button class="btn danger" id="pollClose">■ Close poll</button><button class="btn" id="pollShow">Show on screen</button><button class="btn" id="pollToMin">Add result to decisions</button><button class="btn sm" id="pollNew">New poll</button></div>
+              <div class="row-gap wrap"><button class="btn danger" id="pollClose">■ Close poll</button><button class="btn" id="pollShow">Show on screen</button><button class="btn" id="pollToMin">Add to decisions</button><button class="btn sm" id="pollNew">New poll</button></div>
             </div>
           </div>
-          <!-- attendance -->
-          <div class="card lc-att">
-            <div class="card-h"><h3>🧑‍🤝‍🧑 Attendance <span id="attCount" class="badge present">0</span></h3><button class="btn sm" id="attAdd">+ Add</button></div>
-            <div id="attList" class="att-list"><p class="muted small">Members check in with the link (✅ Send check-in link). They appear here automatically.</p></div>
+
+          <!-- QUIZ -->
+          <div class="card lc-panel tab-p" data-panel="quiz">
+            <div class="card-h"><h3>🧠 Quiz</h3><span id="quizState" class="badge"></span></div>
+            <div id="quizMake">
+              <p class="muted small">Make a short quiz on what you presented. Members answer on their phones; you see the results live and can explain any point they got wrong.</p>
+              <div class="muted small">Topics to cover</div>
+              <div id="quizTopics" class="chips"></div>
+              <div class="row-gap wrap" style="margin-top:8px">
+                <label class="inline">Questions <select id="quizN"><option>5</option><option selected>6</option><option>8</option><option>10</option></select></label>
+                <button class="btn gold" id="quizGen">✨ Make quiz with AI</button>
+                <button class="btn sm" id="quizAddQ">+ Write my own</button>
+              </div>
+              <div id="quizMsg" class="small muted"></div>
+              <div id="quizEdit" class="quiz-edit"></div>
+              <div class="row-gap hidden" id="quizStartRow"><button class="btn primary" id="quizStart">▶ Start quiz</button></div>
+            </div>
+            <div id="quizLive" class="hidden">
+              <div class="quiz-top"><b id="quizResp">0</b> answered<span class="grow"></span><button class="btn sm" id="quizShowRes">Show result on screen</button><button class="btn sm danger" id="quizClose">■ Close &amp; reveal answers</button></div>
+              <div id="quizBars" class="quiz-bars"></div>
+              <details class="quiz-people"><summary>Scores by person</summary><div id="quizPeople" class="small"></div></details>
+              <div class="row-gap"><button class="btn sm" id="quizNew">New quiz</button></div>
+            </div>
+          </div>
+
+          <!-- ATTENDANCE -->
+          <div class="card lc-panel tab-p" data-panel="att">
+            <div class="card-h"><h3>🧑‍🤝‍🧑 Present <span id="attCount" class="badge present">0</span></h3><button class="btn sm" id="attAdd">+ Mark present</button></div>
+            <div id="attSummary" class="small muted"></div>
+            <div id="attList" class="att-list"></div>
           </div>
         </div>
       </div>
 
       <div class="lc-foot">
-        <button class="btn gold" id="lcFinish">📄 Prepare minutes (MoM)</button>
+        <button class="btn gold" id="lcFinish">📄 Minutes (MoM)</button>
+        <button class="btn primary" id="lcGuide">📘 Malayalam guide</button>
       </div>
     </div>
+
+    <!-- mobile bottom bar -->
+    <nav class="lc-bottom" id="lcBottom">
+      <button data-m="agenda" class="active"><i>📋</i>Agenda</button>
+      <button data-m="ask"><i>💡</i>Ask</button>
+      <button data-m="hands"><i>✋</i>Hands<b class="tab-n" id="handsNm"></b></button>
+      <button data-m="poll"><i>📊</i>Poll</button>
+      <button data-m="quiz"><i>🧠</i>Quiz</button>
+      <button data-m="att"><i>🧑‍🤝‍🧑</i>Present</button>
+      <button data-m="scenes"><i>🖥</i>Screen</button>
+    </nav>
   </section>
 
-  <!-- KNOWLEDGE -->
+  <!-- ============ PEOPLE ============ -->
+  <section id="view-people" class="view">
+    <div class="k-hero small">
+      <div><div class="k-eyebrow">Attendee directory</div><h1>People</h1>
+      <p>Everyone you invite to KNPL meetings – saved in the KNPL Sheet (tab <b>Contacts</b>). People who check in with a new number are added automatically.</p></div>
+      <div class="row-gap wrap"><button class="btn gold" id="pAdd">+ Add person</button><button class="btn" id="pImport">Paste a list</button></div>
+    </div>
+    <div class="p-tools">
+      <input id="pSearch" placeholder="🔍 Search name, number or team">
+      <div id="pRoles" class="chips"></div>
+    </div>
+    <div id="pList" class="table-wrap"></div>
+  </section>
+
+  <!-- ============ RULES ============ -->
   <section id="view-kb" class="view">
     <div class="k-hero small">
       <div><div class="k-eyebrow">Rules assistant</div><h1>KNPL rules &amp; data</h1>
-      <p>The assistant answers only from the files in the Drive folder <b>KNPL Rules &amp; Data</b> (in the KNPL Gmail): rule books, playing conditions, Google Docs, Sheets, PDFs and Word/Excel files.</p></div>
-      <div class="row-gap"><button class="btn gold" id="kbRefresh">↻ Refresh list</button><a class="btn" id="kbOpen" target="_blank" rel="noopener">Open Drive folder</a></div>
+      <p>The assistant, quiz and guide use only these files (Drive folder <b>KNPL Rules &amp; Data</b>). Upload a new version any time before the meeting – the old one is kept aside in “Old rule versions”.</p></div>
+      <div class="row-gap wrap"><label class="btn gold file">⬆ Upload file<input type="file" id="kbFile" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.md,.csv" hidden></label><button class="btn" id="kbRefresh">↻ Refresh</button><a class="btn" id="kbOpen" target="_blank" rel="noopener">Drive folder</a></div>
     </div>
     <div id="kbList" class="table-wrap"><div class="empty">Connect the Google backend in Settings, then press Refresh.</div></div>
+    <input type="file" id="kbReplaceFile" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.md,.csv" hidden>
+    <div class="card log-card" style="margin-top:14px">
+      <h3>📝 Add a decision to the log</h3>
+      <p class="muted small">Settled something new (in a meeting or a Claude chat)? Add it here – it goes into the Google Doc <b>KNPL-7 Decisions Log (live)</b> in the rules folder, and the assistant uses it from the next question. A later entry replaces an earlier one on the same point.</p>
+      <div class="form-grid">
+        <label>Topic<input id="logTopic" placeholder="e.g. Auction – calling order"></label>
+        <label>Decided by<input id="logBy" placeholder="e.g. Core Committee"></label>
+        <label class="full">Decision*<textarea id="logDecision" rows="2" placeholder="What was decided, with numbers and dates"></textarea></label>
+        <label class="full">Why<textarea id="logWhy" rows="2" placeholder="The reason, in one or two lines"></textarea></label>
+      </div>
+      <div class="row-gap"><button class="btn primary" id="logAdd">Add to log</button><span id="logMsg" class="small muted"></span></div>
+    </div>
     <div class="card" style="margin-top:14px">
       <h3>Try a question</h3>
-      <div class="ai-ask"><textarea id="kbQ" rows="2" placeholder="e.g. How many Rising Stars must be in the RSM match squad?"></textarea><button class="btn primary" id="kbAsk">Ask</button></div>
+      <div class="ai-ask"><textarea id="kbQ" rows="2" placeholder="e.g. What happens if two teams tie on a bid?"></textarea><button class="btn primary" id="kbAsk">Ask</button></div>
       <div id="kbOut" class="ai-out"></div>
     </div>
   </section>
 
-  <!-- SETTINGS -->
+  <!-- ============ SETTINGS ============ -->
   <section id="view-settings" class="view">
     <h1>Settings</h1>
     <div class="settings-grid">
       <div class="card">
         <h3>Presenter</h3>
         <label>Your name<input id="sPresenter"></label>
+        <label>Default heading on screen<input id="sHeading" placeholder="KNPL-7 Playbook Series"></label>
         <label>Heading on PDFs<input id="sBrand"></label>
         <label>WhatsApp country code<input id="sCc" placeholder="91"></label>
         <button class="btn primary" id="sSave">Save</button>
       </div>
       <div class="card">
-        <h3>Google backend (KNPL Gmail)</h3>
+        <h3>🔒 Never reveal (AI)</h3>
+        <p class="muted small">The rules assistant, quiz and guide will never mention these, even if asked. One per line.</p>
+        <textarea id="sSecret" rows="6"></textarea>
+        <button class="btn primary" id="sSecretSave">Save</button>
+      </div>
+      <div class="card">
+        <h3>Google backend (knplone@gmail.com)</h3>
         <p class="muted small">Paste the Web App URL and secret key from the Apps Script (see SETUP.md).</p>
         <label>Apps Script Web App URL<input id="sUrl"></label>
         <label>Secret key<input id="sKey" type="password"></label>
@@ -156,7 +253,10 @@
         <p id="sMsg" class="small"></p>
       </div>
       <div class="card">
-        <h3>Backup</h3>
+        <h3>Moderator access</h3>
+        <p class="muted small">Copy a setup link for the moderator. It contains the secret key – send it only to the moderator, privately. They open it once on their phone or laptop and get the same console.</p>
+        <button class="btn" id="sModLink">📋 Copy moderator link</button>
+        <h3 style="margin-top:16px">Backup</h3>
         <div class="row-gap"><button class="btn" id="sExport">Download backup</button><label class="btn file">Restore<input type="file" id="sImport" accept="application/json" hidden></label></div>
       </div>
     </div>
@@ -168,13 +268,16 @@
   <form method="dialog" id="mForm">
     <h2 id="mDlgTitle">New meeting</h2>
     <div class="form-grid">
-      <label class="full">Meeting title*<input name="title" required placeholder="e.g. KNPL-7 Playbook Series – Session 1"></label>
-      <label>Meeting for<select name="type"><option>Core Committee</option><option>Franchise Owners</option><option>Owners &amp; Drafted Players</option><option>Players</option><option>Sponsors / Guests</option><option>General</option></select></label>
+      <label class="full">Heading on screen <small class="muted">(shown on top of the meeting screen and members' page)</small><input name="heading" placeholder="e.g. KNPL-7 Playbook Series"></label>
+      <label class="full">Meeting title*<input name="title" required placeholder="e.g. Session 3 – Mega Auction rules"></label>
+      <label class="full">Sub-heading <small class="muted">(optional)</small><input name="subheading" placeholder="e.g. For franchise owners and drafted players"></label>
+      <label>Meeting for<select name="type"><option>Core Committee</option><option>Franchise Owners</option><option>Owners &amp; Drafted Players</option><option>Players</option><option>Sub Committee</option><option>All members</option><option>Sponsors / Guests</option></select></label>
       <label>Presenter<input name="presenter"></label>
+      <label>Moderator<input name="moderator" placeholder="optional"></label>
+      <label>Duration (min)<input type="number" name="dur" value="60" min="15" step="15"></label>
       <label>Date*<input type="date" name="date" required></label>
       <label>Time*<input type="time" name="time" required value="20:30"></label>
-      <label>Duration (min)<input type="number" name="dur" value="60" min="15" step="15"></label>
-      <label>Google Meet link<input name="meet" placeholder="Create below or paste"></label>
+      <label class="full">Google Meet link<input name="meet" placeholder="Made automatically from knplone@gmail.com, or paste"></label>
     </div>
     <fieldset><legend>Agenda</legend>
       <div id="agRows"></div>
@@ -187,35 +290,106 @@
   </form>
 </dialog>
 
+<!-- share dialog -->
+<dialog id="shDlg" class="dlg wide">
+  <form method="dialog" id="shForm">
+    <h2>📲 Share on WhatsApp <small class="muted" id="shFor"></small></h2>
+    <div class="sh-grid">
+      <div class="sh-left">
+        <div class="muted small">Message</div>
+        <div class="seg-k" id="shType">
+          <button type="button" data-t="invite" class="active">Invitation</button>
+          <button type="button" data-t="update">Timing update</button>
+          <button type="button" data-t="remind">Reminder</button>
+          <button type="button" data-t="checkin">Check-in link</button>
+          <button type="button" data-t="guide">Guide</button>
+        </div>
+        <textarea id="shText" rows="14" class="mom-text"></textarea>
+        <p class="muted small"><b>{name}</b> becomes each person's first name; their personal check-in link is added automatically when sent one by one.</p>
+      </div>
+      <div class="sh-right">
+        <div class="row-gap"><input id="shSearch" placeholder="🔍 Search"><span class="grow"></span><b id="shCount">0</b>&nbsp;selected</div>
+        <div id="shRoles" class="chips"></div>
+        <div id="shPeople" class="sh-people"></div>
+      </div>
+    </div>
+    <div id="shQueue" class="sh-queue hidden"></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn" id="shClose">Close</button><span class="grow"></span>
+      <button type="button" class="btn" id="shCopy">Copy text</button>
+      <button type="button" class="btn" id="shGroup">Send to a group</button>
+      <button type="button" class="btn primary" id="shOne">Send one by one ›</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- person dialog -->
+<dialog id="pDlg" class="dlg small">
+  <form method="dialog" id="pForm">
+    <h2 id="pDlgTitle">Add person</h2>
+    <label>Name*<input name="name" required></label>
+    <label>WhatsApp number*<input name="whatsapp" required inputmode="tel" placeholder="10-digit number"></label>
+    <label>Role*<select name="role" id="pRole"></select></label>
+    <label>Team<select name="team" id="pTeam"></select></label>
+    <label>Notes<input name="notes" placeholder="optional"></label>
+    <div class="dlg-actions"><button type="button" class="btn danger hidden" id="pDelete">Delete</button><span class="grow"></span><button type="button" class="btn" id="pCancel">Cancel</button><button class="btn primary">Save</button></div>
+  </form>
+</dialog>
+
+<!-- import dialog -->
+<dialog id="impDlg" class="dlg">
+  <form method="dialog">
+    <h2>Paste a list of people</h2>
+    <p class="muted small">One person per line: <b>Name, WhatsApp number, Role, Team</b> (role and team optional). You can paste straight from Excel or Google Sheets.</p>
+    <label>Default role for lines without a role<select id="impRole"></select></label>
+    <textarea id="impText" rows="12" placeholder="Harikrishnan K, 9876543210, Owner, Madhura Mavericks&#10;Vishnu N, 9895012345, Player"></textarea>
+    <div id="impMsg" class="small"></div>
+    <div class="dlg-actions"><button type="button" class="btn" id="impCancel">Cancel</button><span class="grow"></span><button type="button" class="btn primary" id="impGo">Add to directory</button></div>
+  </form>
+</dialog>
+
 <!-- minutes dialog -->
 <dialog id="momDlg" class="dlg">
   <form method="dialog">
     <h2>Minutes of the meeting</h2>
-    <p class="muted small">Check and edit. Use ✨ to turn your notes into well-written minutes.</p>
     <div class="row-gap wrap"><button type="button" class="btn" id="momAI">✨ Polish with AI</button><span id="momMsg" class="muted small"></span></div>
     <textarea id="momText" rows="18" class="mom-text"></textarea>
     <div class="dlg-actions"><button type="button" class="btn" id="momClose">Close</button><span class="grow"></span>
-      <button type="button" class="btn" id="momPdf">⬇ PDF</button><button type="button" class="btn primary" id="momSend">Send on WhatsApp</button></div>
+      <button type="button" class="btn" id="momPdf">⬇ PDF</button><button type="button" class="btn primary" id="momSend">Share on WhatsApp</button></div>
   </form>
 </dialog>
 
-<!-- simple add-attendee dialog -->
+<!-- guide dialog -->
+<dialog id="gDlg" class="dlg wide">
+  <form method="dialog">
+    <h2>📘 Malayalam guide for members</h2>
+    <p class="muted small">Made from the topics, notes, decisions and quiz results of this meeting, checked against the rule files. Edit freely before sharing.</p>
+    <div class="row-gap wrap"><button type="button" class="btn gold" id="gMake">✨ Write guide with AI</button><span id="gMsg" class="muted small"></span></div>
+    <textarea id="gText" rows="16" class="mom-text ml"></textarea>
+    <div id="gAtt" class="g-att small"></div>
+    <div class="dlg-actions"><button type="button" class="btn" id="gClose">Close</button><span class="grow"></span>
+      <button type="button" class="btn" id="gPdf">⬇ PDF</button>
+      <button type="button" class="btn" id="gAbsent">Send to absentees ›</button>
+      <button type="button" class="btn primary" id="gShare">Share in group</button></div>
+  </form>
+</dialog>
+
+<!-- mark present dialog -->
 <dialog id="attDlg" class="dlg small">
   <form method="dialog" id="attForm">
-    <h2>Add attendee</h2>
-    <label>Name<input name="name" required></label>
-    <label>Role<select name="role" id="attRole"></select></label>
-    <label>Team<select name="team" id="attTeam"></select></label>
-    <div class="dlg-actions"><span class="grow"></span><button type="button" class="btn" id="attCancel">Cancel</button><button class="btn primary">Add</button></div>
+    <h2>Mark present</h2>
+    <input id="attSearch" placeholder="🔍 Search directory">
+    <div id="attPick" class="sh-people short"></div>
+    <div class="dlg-actions"><span class="grow"></span><button type="button" class="btn" id="attCancel">Done</button></div>
   </form>
 </dialog>
 
 <div id="toast" class="toast"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="js/config.js?v=1"></script>
-<script src="js/store.js?v=1"></script>
-<script src="js/docs.js?v=1"></script>
-<script src="js/console.js?v=1"></script>
+<script src="js/config.js?v=2"></script>
+<script src="js/store.js?v=2"></script>
+<script src="js/docs.js?v=2"></script>
+<script src="js/console.js?v=2"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-/* KNPL Meeting Desk – presenter console */
+/* KNPL Meeting Desk – presenter / moderator console */
 (() => {
   const $ = id => document.getElementById(id);
   const S = () => Store.s;
@@ -9,210 +9,441 @@
   const parseD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
   const fmtD = s => s ? parseD(s).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const fmtT = t => { if (!t) return ''; let [h, m] = t.split(':').map(Number); const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return `${h}:${pad(m)} ${ap}`; };
+  const first = n => String(n || '').trim().split(/\s+/)[0] || '';
+  const digits = s => String(s || '').replace(/\D/g, '');
+  const last10 = s => digits(s).slice(-10);
   const base = () => location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
-  const joinUrl = m => base() + 'join.html?m=' + encodeURIComponent(m.id);
-  const ensure = () => { S().meetings = S().meetings || []; S().settings = Object.assign({ brand: 'KNPL · Kerala Namboodiris Premier League', presenter: '', cc: '91' }, S().settings); };
+  const joinUrl = (m, c) => base() + 'join.html?m=' + encodeURIComponent(m.id) + (c ? '&c=' + encodeURIComponent(c) : '');
+  const ROLES = window.KNPL_ROLES, ICON = window.KNPL_ROLE_ICON || {};
+  const myId = (() => { let v = sessionStorage.getItem('knpl.md.cid'); if (!v) { v = Math.random().toString(36).slice(2, 9); sessionStorage.setItem('knpl.md.cid', v); } return v; })();
+  const meRole = () => $('meRole').value;
+  function ensure() {
+    const s = S(); s.meetings = s.meetings || []; s.contacts = s.contacts || [];
+    s.settings = Object.assign({ brand: 'KNPL · Kerala Namboodiris Premier League', presenter: '', heading: 'KNPL-7 Playbook Series', cc: '91', secret: window.KNPL_SECRET_DEFAULT || '' }, s.settings);
+  }
   const mt = id => S().meetings.find(m => m.id === id);
-  let cur = null; // live meeting id
+  const contact = id => S().contacts.find(c => c.id === id);
+  let cur = null;
   const chan = 'BroadcastChannel' in window ? new BroadcastChannel('knpl-md') : null;
+  let lastTyping = 0; document.addEventListener('input', () => { lastTyping = Date.now(); }, true);
+  const ai = (action, p) => Store.call(action, Object.assign({ secret: S().settings.secret || '' }, p));
 
   /* ---------- navigation ---------- */
   function show(v) {
     document.querySelectorAll('.view').forEach(x => x.classList.toggle('active', x.id === 'view-' + v));
     document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
-    ({ meetings: renderMeetings, live: renderLive, kb: () => {}, settings: renderSettings }[v] || (() => {}))();
+    document.body.dataset.view = v;
+    ({ meetings: renderMeetings, live: renderLive, people: renderPeople, kb: () => { if (Store.conn.url && !kbLoaded) refreshKb(); }, settings: renderSettings }[v] || (() => {}))();
     try { sessionStorage.setItem('knpl.md.view', v); } catch (e) {}
+    window.scrollTo(0, 0);
   }
   $('nav').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.view); };
+  try { $('meRole').value = localStorage.getItem('knpl.md.me') || 'Presenter'; } catch (e) {}
+  $('meRole').onchange = () => { try { localStorage.setItem('knpl.md.me', meRole()); } catch (e) {} greet(); };
+  function greet() { const h = new Date().getHours(); const n = first(S().settings.presenter); $('greet').textContent = `${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}${n ? ', ' + n : ''} 🙏`; }
 
-  /* ---------- meetings ---------- */
+  /* ================= MEETINGS ================= */
   function renderMeetings() {
+    greet();
     const list = S().meetings.slice().sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
     const up = list.filter(m => m.date >= today()).reverse(), past = list.filter(m => m.date < today());
-    const card = m => `<div class="card m-card ${m.id === cur ? 'is-live' : ''}">
-        <div class="m-top"><span class="m-type">${esc(m.type)}</span>${m.id === cur ? '<span class="badge absent">● LIVE</span>' : ''}</div>
+    const card = m => {
+      const inv = (m.invitees || []).length;
+      return `<div class="card m-card ${m.id === cur ? 'is-live' : ''}">
+        <div class="m-top"><span class="m-type">${esc(m.type)}</span>${m.id === cur ? '<span class="badge absent">● LIVE</span>' : m.date === today() ? '<span class="badge present">Today</span>' : ''}</div>
+        ${m.heading ? `<div class="m-heading">${esc(m.heading)}</div>` : ''}
         <h3>${esc(m.title)}</h3>
-        <div class="muted small">📅 ${fmtD(m.date)} · ⏰ ${fmtT(m.time)} · ${m.dur || 60} min${m.presenter ? ' · 🎤 ' + esc(m.presenter) : ''}</div>
+        <div class="muted small">📅 ${fmtD(m.date)} · ⏰ ${fmtT(m.time)} · ${m.dur || 60} min${m.presenter ? ' · 🎤 ' + esc(m.presenter) : ''}${m.moderator ? ' · 🛡 ' + esc(m.moderator) : ''}</div>
+        ${(m.timeHistory || []).length ? `<div class="small m-resched">⏰ Rescheduled from ${fmtD(m.timeHistory.slice(-1)[0].date)} ${fmtT(m.timeHistory.slice(-1)[0].time)}</div>` : ''}
         <ol class="m-agenda">${(m.agenda || []).slice(0, 6).map(a => `<li>${esc(a.t)}</li>`).join('')}</ol>
+        <div class="small muted">👥 ${inv ? inv + ' invited' : 'No invitees yet'}${m.attCount ? ' · ✅ ' + m.attCount + ' attended' : ''}</div>
         <div class="row-gap wrap">
           <button class="btn primary sm" data-open="${m.id}">▶ Open console</button>
-          <button class="btn sm" data-invite="${m.id}">📲 Invite on WhatsApp</button>
-          ${m.meet ? `<button class="btn sm" data-joinmeet="${m.id}">🎥 Meet</button>` : `<button class="btn sm" data-mkmeet="${m.id}">🎥 Create Meet link</button>`}
-          <button class="btn sm" data-edit="${m.id}">Edit</button>
+          <button class="btn sm gold" data-share="${m.id}">📲 Share</button>
+          ${m.meet ? `<button class="btn sm" data-joinmeet="${m.id}">🎥 Meet</button>` : `<button class="btn sm" data-mkmeet="${m.id}">🎥 Create Meet</button>`}
+          <button class="btn sm" data-edit="${m.id}">✏️ Edit / timing</button>
           ${m.mom ? `<button class="btn sm" data-mom="${m.id}">📄 Minutes</button>` : ''}
+          ${m.guide ? `<button class="btn sm" data-guide="${m.id}">📘 Guide</button>` : ''}
         </div></div>`;
-    $('meetingList').innerHTML = (up.length ? `<h2 class="sec">Upcoming</h2><div class="m-grid">${up.map(card).join('')}</div>` : `<div class="empty">No upcoming meetings. Press <b>+ New meeting</b> to plan one.</div>`) +
+    };
+    $('meetingList').innerHTML = (up.length ? `<h2 class="sec">Upcoming</h2><div class="m-grid">${up.map(card).join('')}</div>` : `<div class="empty welcome">No upcoming meetings yet.<br>Press <b>+ New meeting</b> to plan one – heading, agenda, invitees and the Meet link.</div>`) +
       (past.length ? `<h2 class="sec">Past meetings</h2><div class="m-grid">${past.map(card).join('')}</div>` : '');
   }
   $('meetingList').onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.open) { openLive(b.dataset.open); }
+    if (b.dataset.open) openLive(b.dataset.open);
     if (b.dataset.edit) openMeeting(b.dataset.edit);
-    if (b.dataset.invite) invite(mt(b.dataset.invite));
+    if (b.dataset.share) openShare(mt(b.dataset.share), 'invite');
     if (b.dataset.joinmeet) window.open(mt(b.dataset.joinmeet).meet, '_blank', 'noopener');
     if (b.dataset.mkmeet) { await createMeet(mt(b.dataset.mkmeet)); renderMeetings(); }
-    if (b.dataset.mom) { cur = b.dataset.mom; openMom(true); }
+    if (b.dataset.mom) { cur = b.dataset.mom; openMom(); }
+    if (b.dataset.guide) { cur = b.dataset.guide; openGuide(); }
   };
 
   const mDlg = $('mDlg'), mForm = $('mForm'); let editing = null;
   function agRow(a = {}) {
     const d = document.createElement('div'); d.className = 'ag-row';
-    d.innerHTML = `<input class="ag-t" placeholder="Agenda item" value="${esc(a.t || '')}"><input class="ag-w" placeholder="Presented by" value="${esc(a.who || '')}"><input class="ag-m" type="number" min="0" placeholder="min" value="${esc(a.mins || '')}"><button type="button" class="btn sm" title="Remove">✕</button>`;
+    d.innerHTML = `<input class="ag-t" placeholder="Agenda item / topic" value="${esc(a.t || '')}"><input class="ag-w" placeholder="Presented by" value="${esc(a.who || '')}"><input class="ag-m" type="number" min="0" placeholder="min" value="${esc(a.mins || '')}"><button type="button" class="btn sm" title="Remove">✕</button>`;
     d.querySelector('button').onclick = () => d.remove(); $('agRows').appendChild(d);
   }
   $('agAddRow').onclick = () => agRow();
   function openMeeting(id) {
     editing = id ? mt(id) : null;
-    const m = editing || { type: 'Franchise Owners', date: today(), time: '20:30', dur: 60, presenter: S().settings.presenter, agenda: [{ t: 'Welcome & opening remarks' }] };
-    ['title', 'type', 'presenter', 'date', 'time', 'dur', 'meet'].forEach(k => mForm[k].value = m[k] ?? '');
+    const m = editing || { heading: S().settings.heading, type: 'Franchise Owners', date: today(), time: '20:30', dur: 60, presenter: S().settings.presenter, agenda: [{ t: 'Welcome & opening remarks' }] };
+    ['heading', 'title', 'subheading', 'type', 'presenter', 'moderator', 'date', 'time', 'dur', 'meet'].forEach(k => mForm[k].value = m[k] ?? '');
     $('agRows').innerHTML = ''; (m.agenda || []).forEach(agRow); if (!(m.agenda || []).length) agRow();
-    $('mDlgTitle').textContent = id ? 'Edit meeting' : 'New meeting'; $('mDelete').classList.toggle('hidden', !id);
+    $('mDlgTitle').textContent = id ? 'Edit meeting / change timing' : 'New meeting'; $('mDelete').classList.toggle('hidden', !id);
     mDlg.showModal();
   }
   $('btnNewMeeting').onclick = () => openMeeting(null);
   $('mCancel').onclick = () => mDlg.close();
-  mForm.onsubmit = e => {
+  mForm.onsubmit = async e => {
     e.preventDefault();
-    const o = {}; ['title', 'type', 'presenter', 'date', 'time', 'meet'].forEach(k => o[k] = mForm[k].value.trim()); o.dur = +mForm.dur.value || 60;
+    const o = {}; ['heading', 'title', 'subheading', 'type', 'presenter', 'moderator', 'date', 'time', 'meet'].forEach(k => o[k] = mForm[k].value.trim()); o.dur = +mForm.dur.value || 60;
     const old = editing ? editing.agenda || [] : [];
     o.agenda = [...$('agRows').querySelectorAll('.ag-row')].map((r, i) => {
       const t = r.querySelector('.ag-t').value.trim(); if (!t) return null;
       const prev = old.find(a => a.t === t) || old[i] || {};
       return Object.assign({ id: prev.id || Store.uid(), notes: '', decisions: '', actions: '' }, prev, { t, who: r.querySelector('.ag-w').value.trim(), mins: +r.querySelector('.ag-m').value || '' });
     }).filter(Boolean);
-    if (editing) Object.assign(editing, o); else S().meetings.push(Object.assign({ id: Store.uid(), current: 0, polls: [], qa: [], attendees: [] }, o));
-    Store.save(); mDlg.close(); renderMeetings(); toast('Meeting saved.');
-    if (cur && editing && editing.id === cur) { renderLive(); pushLive(); }
+    let m, retimed = false;
+    if (editing) {
+      retimed = editing.date !== o.date || editing.time !== o.time || (editing.dur || 60) !== o.dur;
+      if (retimed) (editing.timeHistory = editing.timeHistory || []).push({ date: editing.date, time: editing.time, dur: editing.dur, at: Date.now() });
+      m = Object.assign(editing, o);
+    } else { m = Object.assign({ id: Store.uid(), current: 0, polls: [], qa: [], quizzes: [], invitees: [], present: [], sent: {} }, o); S().meetings.push(m); }
+    Store.save(); mDlg.close(); renderMeetings();
+    if (cur === m.id) { renderLive(); pushLive(); }
+    if (retimed) {
+      if (m.eventId && Store.conn.url) { try { await Store.call('createMeet', { title: 'KNPL – ' + m.title, heading: m.heading, date: m.date, time: m.time, dur: m.dur, eventId: m.eventId }); toast('Calendar event updated to the new time.'); } catch (err) { toast('Calendar not updated: ' + err.message, 5000); } }
+      openShare(m, 'update', true);
+    } else toast(editing ? 'Meeting saved.' : 'Meeting created. Next: 🎥 Create Meet and 📲 Share the invitation.', 4500);
   };
-  $('mDelete').onclick = () => { if (!editing || !confirm('Delete this meeting and its minutes?')) return; S().meetings = S().meetings.filter(m => m !== editing); if (cur === editing.id) cur = null; Store.save(); mDlg.close(); renderMeetings(); };
+  $('mDelete').onclick = () => { if (!editing || !confirm('Delete this meeting, its minutes and quiz?')) return; S().meetings = S().meetings.filter(m => m !== editing); if (cur === editing.id) cur = null; Store.save(); mDlg.close(); renderMeetings(); };
 
   async function createMeet(m) {
     if (!Store.conn.url) { window.open('https://meet.google.com/new', '_blank', 'noopener'); const u = prompt('A new Google Meet opened. Paste its link here:'); if (u && /meet\.google\.com\//.test(u)) { m.meet = u.trim(); Store.save(); } return; }
-    toast('Creating Google Meet in the KNPL calendar…');
-    try { const o = await Store.call('createMeet', { title: 'KNPL – ' + m.title, date: m.date, time: m.time, dur: m.dur, eventId: m.eventId }); m.meet = o.meet; m.eventId = o.eventId; Store.save(); toast('Meet link created.'); }
+    toast('Creating the Google Meet in the knplone calendar…');
+    try { const o = await Store.call('createMeet', { title: 'KNPL – ' + m.title, heading: m.heading, date: m.date, time: m.time, dur: m.dur, eventId: m.eventId }); m.meet = o.meet; m.eventId = o.eventId; Store.save(); toast('Meet link created ✓'); }
     catch (e) { toast('Could not create Meet: ' + e.message, 5000); }
   }
 
-  /* ---------- WhatsApp (English line, then Malayalam line) ---------- */
-  const wa = text => window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
-  function invite(m) {
-    const ag = (m.agenda || []).map((a, i) => `${i + 1}. ${a.t}${a.who ? ' – ' + a.who : ''}`).join('\n');
-    wa([`*🏏 KNPL Meeting – ${m.title}*`, `📅 ${fmtD(m.date)}, ⏰ ${fmtT(m.time)}`, '',
-      'Please join on time using the Google Meet link below.', 'താഴെ കൊടുത്ത Google Meet ലിങ്ക് വഴി കൃത്യസമയത്ത് ചേരുക.',
-      m.meet ? '🎥 ' + m.meet : '🎥 (Meet link will be shared)', '',
-      'When the meeting starts, tap the check-in link to mark your attendance and vote in polls.', 'മീറ്റിംഗ് തുടങ്ങുമ്പോൾ ഹാജർ രേഖപ്പെടുത്താനും വോട്ട് ചെയ്യാനും ചെക്ക്-ഇൻ ലിങ്ക് ടാപ്പ് ചെയ്യുക.',
-      '✅ ' + joinUrl(m), '', ag ? '*Agenda / അജണ്ട*\n' + ag : '', '', 'With Regards,', 'Team KNPL'].join('\n'));
+  /* ================= PEOPLE ================= */
+  let pFilter = 'All';
+  const roleChips = (el, active, counts, extra) => { el.innerHTML = ['All', ...(extra || []), ...ROLES].map(r => `<button type="button" class="chip-b ${r === active ? 'on' : ''}" data-r="${esc(r)}">${ICON[r] ? ICON[r] + ' ' : ''}${esc(r)}${counts && counts[r] != null ? ` <i>${counts[r]}</i>` : ''}</button>`).join(''); };
+  function renderPeople() {
+    const all = S().contacts, counts = { All: all.length }; all.forEach(c => counts[c.role] = (counts[c.role] || 0) + 1);
+    roleChips($('pRoles'), pFilter, counts);
+    const q = $('pSearch').value.trim().toLowerCase();
+    const list = all.filter(c => (pFilter === 'All' || c.role === pFilter) && (!q || `${c.name} ${c.whatsapp} ${c.team} ${c.role}`.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name));
+    $('pList').innerHTML = list.length ? `<table class="p-table"><thead><tr><th>Name</th><th>WhatsApp</th><th>Role</th><th>Team</th><th></th></tr></thead><tbody>${list.map(c => `<tr data-id="${c.id}"><td><b>${esc(c.name)}</b>${c.source === 'Self check-in' ? ' <span class="badge">new · self check-in</span>' : ''}</td><td>${esc(c.whatsapp)}</td><td>${ICON[c.role] || ''} ${esc(c.role)}</td><td>${esc(c.team || '')}</td><td><button class="btn sm" data-pedit="${c.id}">Edit</button></td></tr>`).join('')}</tbody></table>`
+      : `<div class="empty">${all.length ? 'No one matches.' : 'No people yet. Press <b>+ Add person</b> or <b>Paste a list</b>.'}</div>`;
   }
+  $('pRoles').onclick = e => { const b = e.target.closest('[data-r]'); if (b) { pFilter = b.dataset.r; renderPeople(); } };
+  $('pSearch').oninput = renderPeople;
+  $('pList').onclick = e => { const b = e.target.closest('[data-pedit]'); if (b) openPerson(b.dataset.pedit); };
+  const pDlg = $('pDlg'), pForm = $('pForm'); let pEditing = null;
+  $('pRole').innerHTML = ROLES.map(r => `<option>${r}</option>`).join('');
+  $('pTeam').innerHTML = '<option value="">–</option>' + KNPL_TEAMS.map(t => `<option>${t}</option>`).join('');
+  $('impRole').innerHTML = ROLES.map(r => `<option ${r === 'Player' ? 'selected' : ''}>${r}</option>`).join('');
+  function openPerson(id) {
+    pEditing = id ? contact(id) : null; const c = pEditing || { role: 'Owner' };
+    ['name', 'whatsapp', 'role', 'team', 'notes'].forEach(k => pForm[k].value = c[k] || '');
+    $('pDlgTitle').textContent = id ? 'Edit person' : 'Add person'; $('pDelete').classList.toggle('hidden', !id); pDlg.showModal();
+  }
+  $('pAdd').onclick = () => openPerson(null);
+  $('pCancel').onclick = () => pDlg.close();
+  pForm.onsubmit = async e => {
+    e.preventDefault();
+    const c = { id: pEditing ? pEditing.id : '', name: pForm.name.value.trim(), whatsapp: pForm.whatsapp.value.trim(), role: pForm.role.value, team: pForm.team.value, notes: pForm.notes.value.trim() };
+    if (last10(c.whatsapp).length !== 10) return toast('Enter a valid 10-digit WhatsApp number.');
+    await saveContacts([c]); pDlg.close(); renderPeople(); toast('Saved ✓');
+  };
+  $('pDelete').onclick = async () => {
+    if (!pEditing || !confirm(`Remove ${pEditing.name} from the directory?`)) return;
+    const id = pEditing.id; S().contacts = S().contacts.filter(c => c.id !== id); Store.save();
+    if (Store.conn.url) try { await Store.call('contactDelete', { id }); } catch (err) { toast(err.message); }
+    pDlg.close(); renderPeople();
+  };
+  async function saveContacts(list) {
+    list.forEach(c => { c.whatsapp = digits(c.whatsapp).length === 10 ? (S().settings.cc || '91') + digits(c.whatsapp) : digits(c.whatsapp); });
+    if (Store.conn.url) {
+      try { const o = await Store.call('contactsSave', { list }); S().contacts = o.list; Store.save(); return; } catch (e) { toast('Saved here only – Sheet not reachable: ' + e.message, 5000); }
+    }
+    list.forEach(c => {
+      const ex = S().contacts.find(x => (c.id && x.id === c.id) || last10(x.whatsapp) === last10(c.whatsapp));
+      if (ex) Object.assign(ex, c, { id: ex.id }); else S().contacts.push(Object.assign({}, c, { id: Store.uid().slice(-8), source: 'Desk' }));
+    });
+    Store.save();
+  }
+  async function loadContacts() { if (!Store.conn.url) return; try { const o = await Store.call('contacts'); S().contacts = o.list || []; Store.save(); if (document.body.dataset.view === 'people') renderPeople(); } catch (e) {} }
+  const impDlg = $('impDlg');
+  $('pImport').onclick = () => { $('impText').value = ''; $('impMsg').textContent = ''; impDlg.showModal(); };
+  $('impCancel').onclick = () => impDlg.close();
+  const matchRole = s => { const t = String(s || '').toLowerCase().trim(); if (!t) return '';
+    return ROLES.find(r => r.toLowerCase() === t) || (/core/.test(t) && /owner/.test(t) ? 'Core Committee Member & Owner' : /core/.test(t) ? 'Core Committee Member' : /sub/.test(t) ? 'Sub Committee Member' : /help|assist/.test(t) ? 'Auction Helping Player' : /draft/.test(t) ? 'Drafted Player' : /owner/.test(t) ? 'Owner' : /player/.test(t) ? 'Player' : ''); };
+  const matchTeam = s => { const t = String(s || '').toLowerCase().trim(); return t ? KNPL_TEAMS.find(x => x.toLowerCase() === t) || KNPL_TEAMS.find(x => x.toLowerCase().includes(t)) || '' : ''; };
+  $('impGo').onclick = async () => {
+    const rows = $('impText').value.split('\n').map(l => l.split(/\t|,|;/).map(x => x.trim())).filter(r => r.length >= 2 && r[0]);
+    const list = [], bad = [];
+    rows.forEach(r => { const ph = r.find(x => digits(x).length >= 10) || ''; const rest = r.filter(x => x !== ph && x !== r[0]);
+      const role = rest.map(matchRole).find(Boolean) || $('impRole').value, team = rest.map(matchTeam).find(Boolean) || '';
+      if (last10(ph).length === 10) list.push({ name: r[0], whatsapp: ph, role, team }); else bad.push(r[0]); });
+    if (!list.length) { $('impMsg').innerHTML = '<span class="err">No valid lines found (each needs a name and a 10-digit number).</span>'; return; }
+    $('impMsg').innerHTML = '<span class="spin"></span> Saving…'; await saveContacts(list);
+    impDlg.close(); renderPeople(); toast(`${list.length} added/updated${bad.length ? ` · skipped ${bad.length} without a number` : ''}.`, 4000);
+  };
 
-  /* ---------- LIVE console ---------- */
-  let timerT = null, pollT = null, attT = null, scene = 'welcome';
+  /* ================= SHARE (WhatsApp) ================= */
+  const shDlg = $('shDlg'); let sh = { m: null, type: 'invite', sel: new Set(), role: 'All', queue: [], qi: 0 };
+  const agendaTxt = m => (m.agenda || []).map((a, i) => `${i + 1}. ${a.t}${a.who ? ' – ' + a.who : ''}`).join('\n');
+  function template(m, type) {
+    const head = [m.heading ? `*🏏 ${m.heading}*` : '*🏏 KNPL Meeting*', `*${m.title}*`];
+    const when = `📅 ${fmtD(m.date)} · ⏰ ${fmtT(m.time)} (${m.dur || 60} min)`;
+    const meet = m.meet ? `🎥 Google Meet: ${m.meet}` : '🎥 Google Meet link will follow.';
+    const sign = ['', 'With Regards,', 'Team KNPL'];
+    if (type === 'invite') return [...head, m.subheading || '', '', 'Dear {name}, you are invited to this KNPL meeting.', 'പ്രിയ {name}, ഈ KNPL മീറ്റിംഗിലേക്ക് താങ്കളെ സ്നേഹപൂർവ്വം ക്ഷണിക്കുന്നു.', '', when, meet, '',
+      'Please join 5 minutes early.', 'ദയവായി 5 മിനിറ്റ് മുൻപേ ചേരുക.', 'At the start, tap your check-in link to mark attendance, raise your hand and vote.', 'തുടക്കത്തിൽ ഹാജർ രേഖപ്പെടുത്താനും കൈ ഉയർത്താനും വോട്ട് ചെയ്യാനും ചെക്ക്-ഇൻ ലിങ്ക് ടാപ്പ് ചെയ്യുക.', '✅ {link}', '',
+      agendaTxt(m) ? '*Agenda / അജണ്ട*\n' + agendaTxt(m) : '', ...sign].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
+    if (type === 'update') { const o = (m.timeHistory || []).slice(-1)[0];
+      return [`*⏰ Timing update – ${m.title}*`, m.heading || '', '', 'Dear {name}, the KNPL meeting has been rescheduled.', 'പ്രിയ {name}, KNPL മീറ്റിംഗിന്റെ സമയം മാറ്റിയിരിക്കുന്നു.', '',
+        o ? `Earlier: ~${fmtD(o.date)}, ${fmtT(o.time)}~` : '', `*New: ${fmtD(m.date)}, ${fmtT(m.time)}* (${m.dur || 60} min)`, meet, '',
+        'Please note the new time. Sorry for the change.', 'പുതിയ സമയം ശ്രദ്ധിക്കുക. മാറ്റത്തിന് ക്ഷമ ചോദിക്കുന്നു.', '✅ {link}', ...sign].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n'); }
+    if (type === 'remind') return [`*🔔 Starting soon – ${m.title}*`, '', `Dear {name}, the KNPL meeting starts at ${fmtT(m.time)}${m.date === today() ? ' today' : ' on ' + fmtD(m.date)}.`, `പ്രിയ {name}, KNPL മീറ്റിംഗ് ${m.date === today() ? 'ഇന്ന് ' : fmtD(m.date) + ' '}${fmtT(m.time)}-ന് തുടങ്ങും.`, '', meet, '✅ {link}', '',
+      'Please keep your mic muted unless you are asked to speak.', 'സംസാരിക്കാൻ അവസരം കിട്ടുമ്പോഴല്ലാതെ മൈക്ക് മ്യൂട്ട് ചെയ്യുക.', ...sign].join('\n');
+    if (type === 'checkin') return [`*✅ Check in – ${m.title}*`, '', 'Dear {name}, please tap your link to mark attendance.', 'പ്രിയ {name}, ഹാജർ രേഖപ്പെടുത്താൻ താഴെയുള്ള ലിങ്ക് ടാപ്പ് ചെയ്യുക.', 'Keep it open to raise your hand, vote and take the quiz.', 'കൈ ഉയർത്താനും വോട്ട് ചെയ്യാനും ക്വിസിൽ പങ്കെടുക്കാനും ഇത് തുറന്നുവെക്കുക.', '✅ {link}', ...sign].join('\n');
+    if (type === 'guide') return [`*📘 Malayalam guide – ${m.title}*`, '', `Dear {name}, the guide from the KNPL meeting on ${fmtD(m.date)} is ready.`, `പ്രിയ {name}, ${fmtD(m.date)}-ലെ KNPL മീറ്റിംഗിന്റെ മലയാളം ഗൈഡ് തയ്യാറാണ്.`, 'Please read it, especially if you could not attend.', 'മീറ്റിംഗിൽ പങ്കെടുക്കാൻ കഴിയാത്തവർ പ്രത്യേകിച്ചും ഇത് വായിക്കുക.', m.guideUrl ? '📘 ' + m.guideUrl : '📘 (PDF attached)', ...sign].join('\n');
+    return '';
+  }
+  function personalize(text, m, c) {
+    if (c) return text.replace(/\{name\}/g, first(c.name)).replace(/\{link\}/g, joinUrl(m, c.id));
+    return text.replace(/Dear \{name\}/g, 'Dear members').replace(/പ്രിയ \{name\}/g, 'പ്രിയ അംഗങ്ങളേ').replace(/\{name\}/g, 'all').replace(/\{link\}/g, joinUrl(m));
+  }
+  function openShare(m, type, preselectInvitees, preset) {
+    sh = { m, type, sel: new Set(preset || (preselectInvitees || type !== 'invite' ? m.invitees || [] : m.invitees || [])), role: 'All', queue: [], qi: 0 };
+    $('shFor').textContent = '· ' + m.title; $('shSearch').value = ''; $('shQueue').classList.add('hidden');
+    setShType(type); renderShPeople(); shDlg.showModal();
+  }
+  function setShType(t) { sh.type = t; document.querySelectorAll('#shType button').forEach(b => b.classList.toggle('active', b.dataset.t === t)); $('shText').value = template(sh.m, t); }
+  $('shType').onclick = e => { const b = e.target.closest('[data-t]'); if (b) setShType(b.dataset.t); };
+  function renderShPeople() {
+    const all = S().contacts, counts = { All: all.length, Invited: (sh.m.invitees || []).length }; all.forEach(c => counts[c.role] = (counts[c.role] || 0) + 1);
+    roleChips($('shRoles'), sh.role, counts, ['Invited']);
+    const q = $('shSearch').value.trim().toLowerCase(), sent = (sh.m.sent || {})[sh.type] || {};
+    const list = all.filter(c => (sh.role === 'All' || (sh.role === 'Invited' ? (sh.m.invitees || []).includes(c.id) : c.role === sh.role)) && (!q || `${c.name} ${c.team} ${c.whatsapp}`.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name));
+    const allOn = list.length && list.every(c => sh.sel.has(c.id));
+    $('shPeople').innerHTML = (list.length ? `<label class="sh-p sh-all"><input type="checkbox" data-all ${allOn ? 'checked' : ''}> <b>Select all ${list.length}${sh.role !== 'All' ? ' · ' + esc(sh.role) : ''}</b></label>` : '<p class="muted small">No people here. Add them in <b>People</b>.</p>') +
+      list.map(c => `<label class="sh-p"><input type="checkbox" data-c="${c.id}" ${sh.sel.has(c.id) ? 'checked' : ''}><span><b>${esc(c.name)}</b><small>${ICON[c.role] || ''} ${esc(c.role)}${c.team ? ' · ' + esc(c.team) : ''}</small></span>${sent[c.id] ? '<em class="sent">✓ sent</em>' : ''}</label>`).join('');
+    $('shCount').textContent = sh.sel.size;
+  }
+  $('shRoles').onclick = e => { const b = e.target.closest('[data-r]'); if (b) { sh.role = b.dataset.r; renderShPeople(); } };
+  $('shSearch').oninput = renderShPeople;
+  $('shPeople').onchange = e => {
+    if (e.target.dataset.all != null) { $('shPeople').querySelectorAll('[data-c]').forEach(x => { x.checked = e.target.checked; e.target.checked ? sh.sel.add(x.dataset.c) : sh.sel.delete(x.dataset.c); }); }
+    else if (e.target.dataset.c) e.target.checked ? sh.sel.add(e.target.dataset.c) : sh.sel.delete(e.target.dataset.c);
+    $('shCount').textContent = sh.sel.size;
+  };
+  function rememberInvitees() { if (sh.type === 'invite' || sh.type === 'update') { sh.m.invitees = [...new Set([...(sh.m.invitees || []), ...sh.sel])]; Store.save(); } }
+  function markSent(cid) { const m = sh.m; m.sent = m.sent || {}; (m.sent[sh.type] = m.sent[sh.type] || {})[cid] = Date.now(); Store.save(); }
+  $('shCopy').onclick = () => { navigator.clipboard.writeText(personalize($('shText').value, sh.m)); toast('Copied – paste it in the WhatsApp group.'); rememberInvitees(); };
+  $('shGroup').onclick = () => { rememberInvitees(); window.open('https://wa.me/?text=' + encodeURIComponent(personalize($('shText').value, sh.m)), '_blank', 'noopener'); toast('Choose the KNPL group in WhatsApp.'); };
+  $('shOne').onclick = () => {
+    if (!sh.sel.size) return toast('Select at least one person.');
+    rememberInvitees(); sh.queue = [...sh.sel].map(contact).filter(Boolean); sh.qi = 0; renderQueue();
+  };
+  function renderQueue() {
+    const q = $('shQueue'); q.classList.remove('hidden');
+    if (sh.qi >= sh.queue.length) { q.innerHTML = `<div class="q-done">🎉 All ${sh.queue.length} messages opened. <button type="button" class="btn sm" id="qAgain">Start again</button></div>`; $('qAgain').onclick = () => { sh.qi = 0; renderQueue(); }; renderShPeople(); return; }
+    const c = sh.queue[sh.qi];
+    q.innerHTML = `<div class="q-row"><span class="q-n">${sh.qi + 1} / ${sh.queue.length}</span><b>${esc(c.name)}</b><span class="muted small">${esc(c.role)}</span><span class="grow"></span>
+      <button type="button" class="btn sm" id="qSkip">Skip</button><button type="button" class="btn primary" id="qSend">Open WhatsApp ›</button></div>
+      <div class="q-bar"><i style="width:${Math.round(sh.qi * 100 / sh.queue.length)}%"></i></div>`;
+    $('qSend').onclick = () => { window.open(`https://wa.me/${Docs.phoneFull(c.whatsapp)}?text=${encodeURIComponent(personalize($('shText').value, sh.m, c))}`, '_blank', 'noopener'); markSent(c.id); sh.qi++; renderQueue(); };
+    $('qSkip').onclick = () => { sh.qi++; renderQueue(); };
+  }
+  $('shClose').onclick = () => { shDlg.close(); renderMeetings(); };
+
+  /* ================= LIVE ================= */
+  let timerT = null, pulseT = null, scene = 'welcome', remoteAtt = [], hands = [], lastHandsN = 0, applied = 0;
   function openLive(id) {
     cur = id; const m = mt(id); if (!m.startedAt || m.date !== today()) m.startedAt = Date.now(); m.current = m.current || 0; Store.save();
     show('live'); pushLive(); sendScene('welcome');
   }
   function renderLive() {
     const m = cur && mt(cur);
-    $('liveEmpty').classList.toggle('hidden', !!m); $('liveWrap').classList.toggle('hidden', !m);
+    $('liveEmpty').classList.toggle('hidden', !!m); $('liveWrap').classList.toggle('hidden', !m); $('lcBottom').classList.toggle('hidden', !m);
     if (!m) return;
-    $('lcType').textContent = m.type; $('lcTitle').textContent = m.title; $('lcWhen').textContent = `${fmtD(m.date)} · ${fmtT(m.time)} · ${m.dur} min`;
-    renderAgenda(); renderPoll(); refreshAtt();
-    clearInterval(timerT); timerT = setInterval(() => { const s = Math.floor((Date.now() - (m.startedAt || Date.now())) / 1000); $('lcTimer').textContent = `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; }, 1000);
-    clearInterval(attT); attT = setInterval(refreshAtt, 6000);
+    $('lcHeading').textContent = [m.heading, m.type].filter(Boolean).join(' · '); $('lcTitle').textContent = m.title; $('lcWhen').textContent = `${fmtD(m.date)} · ${fmtT(m.time)} · ${m.dur} min · you are the ${meRole()}`;
+    renderAgenda(); renderPoll(); renderQuiz(); renderAtt(); renderHands(); renderTopics();
+    clearInterval(timerT); timerT = setInterval(() => { const s = Math.max(0, Math.floor((Date.now() - (m.startedAt || Date.now())) / 1000)); $('lcTimer').textContent = `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; }, 1000);
+    clearInterval(pulseT); pulseT = setInterval(pulse, 3000); pulse();
     document.querySelectorAll('#sceneBar button').forEach(b => b.classList.toggle('active', b.dataset.scene === scene));
   }
+  /* right-hand tabs (laptop) and bottom bar (phone) */
+  function setTab(t) { document.querySelectorAll('#lcTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t)); document.querySelectorAll('.tab-p').forEach(p => p.classList.toggle('active', p.dataset.panel === t)); }
+  $('lcTabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); };
+  $('lcBottom').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; document.body.dataset.m = b.dataset.m; document.querySelectorAll('#lcBottom button').forEach(x => x.classList.toggle('active', x === b)); if (!['agenda', 'scenes'].includes(b.dataset.m)) setTab(b.dataset.m); window.scrollTo(0, 0); };
+  document.body.dataset.m = 'agenda';
+
   function renderAgenda() {
     const m = mt(cur);
-    $('agList').innerHTML = (m.agenda || []).map((a, i) => `<li class="${i === m.current ? 'now' : i < m.current ? 'done' : ''}" data-i="${i}"><span class="ag-n">${i + 1}</span><div><b>${esc(a.t)}</b><div class="muted small">${a.who ? esc(a.who) : ''}${a.mins ? ' · ' + a.mins + ' min' : ''}${(a.decisions || '').trim() ? ' · ✔ decisions' : ''}</div></div></li>`).join('') || '<li class="muted">No agenda items – add them with Edit.</li>';
+    $('agList').innerHTML = (m.agenda || []).map((a, i) => `<li class="${i === m.current ? 'now' : i < m.current ? 'done' : ''}" data-i="${i}"><span class="ag-n">${i < m.current ? '✓' : i + 1}</span><div><b>${esc(a.t)}</b><div class="muted small">${a.who ? esc(a.who) : ''}${a.mins ? ' · ' + a.mins + ' min' : ''}${(a.decisions || '').trim() ? ' · ✔ decisions' : ''}</div></div></li>`).join('') || '<li class="muted">No agenda items – add them with Edit.</li>';
     const a = (m.agenda || [])[m.current];
     $('agNowLbl').textContent = a ? `Notes for: ${m.current + 1}. ${a.t}` : 'Notes';
     $('agNotes').value = a ? a.notes || '' : ''; $('agDecisions').value = a ? a.decisions || '' : ''; $('agActions').value = a ? a.actions || '' : '';
   }
-  $('agList').onclick = e => { const li = e.target.closest('[data-i]'); if (!li) return; setCurrent(+li.dataset.i); };
+  $('agList').onclick = e => { const li = e.target.closest('[data-i]'); if (li) setCurrent(+li.dataset.i); };
   $('agPrev').onclick = () => setCurrent(mt(cur).current - 1);
   $('agNext').onclick = () => setCurrent(mt(cur).current + 1);
-  function setCurrent(i) { const m = mt(cur); i = Math.max(0, Math.min((m.agenda || []).length - 1, i)); m.current = i; Store.save(); renderAgenda(); pushLive(); if (scene === 'agenda' || scene === 'welcome') sendScene('agenda'); else sendScene(scene); }
+  function setCurrent(i) { const m = mt(cur); i = Math.max(0, Math.min((m.agenda || []).length - 1, i)); m.current = i; Store.save(); renderAgenda(); sendScene(scene === 'welcome' ? 'agenda' : scene); }
   let noteT;
   ['agNotes', 'agDecisions', 'agActions'].forEach(id => $(id).oninput = () => {
     const m = mt(cur), a = (m.agenda || [])[m.current]; if (!a) return;
     a.notes = $('agNotes').value; a.decisions = $('agDecisions').value; a.actions = $('agActions').value;
-    $('agSaved').textContent = 'Saving…'; clearTimeout(noteT); noteT = setTimeout(() => { Store.save(); $('agSaved').textContent = 'Saved'; renderAgendaMarks(); }, 700);
+    $('agSaved').textContent = 'Saving…'; clearTimeout(noteT); noteT = setTimeout(() => { Store.save(); $('agSaved').textContent = 'Saved ✓'; }, 700);
   });
-  function renderAgendaMarks() { const m = mt(cur); document.querySelectorAll('#agList li[data-i]').forEach(li => { const a = m.agenda[+li.dataset.i]; const d = li.querySelector('.muted'); if (d && a) d.textContent = `${a.who || ''}${a.mins ? ' · ' + a.mins + ' min' : ''}${(a.decisions || '').trim() ? ' · ✔ decisions' : ''}`; }); }
 
-  /* ---------- server live state (for the check-in / vote page) ---------- */
-  let liveT;
-  function pushLive() {
+  /* ---------- live state shared with phones, the screen and the other console ---------- */
+  const livePoll = m => (m.polls || []).slice().reverse().find(p => p.state === 'open' || p.showResults) || null;
+  function liveBase(m) {
+    const p = livePoll(m);
+    return { title: m.title, heading: m.heading || '', subheading: m.subheading || '', type: m.type, date: fmtD(m.date), time: fmtT(m.time), meet: m.meet || '', agenda: (m.agenda || []).map(a => a.t), current: m.current,
+      poll: p ? { id: p.id, q: p.q, options: p.options, state: p.state, showResults: !!p.showResults } : null, by: myId };
+  }
+  let liveT, livePatch = {};
+  function pushLive(extra) {
+    Object.assign(livePatch, extra || {});
     clearTimeout(liveT); liveT = setTimeout(async () => {
       const m = cur && mt(cur); if (!m || !Store.conn.url) return;
-      const p = livePoll(m);
-      try { await Store.call('live', { meetingId: m.id, title: m.title, type: m.type, date: fmtD(m.date), time: fmtT(m.time), meet: m.meet || '', agenda: (m.agenda || []).map(a => a.t), current: m.current,
-        poll: p ? { id: p.id, q: p.q, options: p.options, state: p.state, showResults: !!p.showResults } : null }); } catch (e) { console.warn(e); }
-    }, 300);
+      const patch = Object.assign(liveBase(m), livePatch); livePatch = {};
+      try { const o = await Store.call('live', { meetingId: m.id, patch }); applied = o.state ? o.state.at : applied; } catch (e) { console.warn(e); }
+    }, 250);
   }
-  const livePoll = m => (m.polls || []).slice().reverse().find(p => p.state === 'open' || p.showResults) || null;
+  async function pulse() {
+    const m = cur && mt(cur); if (!m || !Store.conn.url || document.hidden) return;
+    const p = (m.polls || []).slice(-1)[0], q = curQuiz();
+    try {
+      const o = await Store.call('pulse', { meetingId: m.id, pollId: p && p.state !== 'draft' ? p.id : '', quizId: q && q.state !== 'draft' ? q.id : '' });
+      remoteAtt = o.checkins || []; m.attCount = attPeople().length; renderAtt();
+      hands = o.hands || []; renderHands();
+      if (o.results && p) { p.counts = p.options.map(op => o.results.counts[op] || 0); p.total = o.results.total; renderPoll(); if (scene === 'poll') sendScene('poll', true); }
+      if (o.quiz && q) { q.results = o.quiz; renderQuizLive(); if (scene === 'quiz' || scene === 'quizres') sendScene(scene, true); }
+      adoptRemote(m, o.live);
+      if (scene === 'attendance') sendScene('attendance', true);
+    } catch (e) { console.warn(e); }
+  }
+  /* changes made from the other console (presenter ↔ moderator) */
+  function adoptRemote(m, L) {
+    if (!L || L.by === myId || (L.at || 0) <= applied) return; applied = L.at;
+    if (typeof L.current === 'number' && L.current !== m.current) { m.current = L.current; renderAgenda(); }
+    if (L.poll) { let p = (m.polls || []).find(x => x.id === L.poll.id); if (!p) { p = Object.assign({ counts: [], total: 0 }, L.poll); (m.polls = m.polls || []).push(p); } p.state = L.poll.state; p.showResults = L.poll.showResults; renderPoll(); }
+    if (L.quiz) { let q = (m.quizzes || []).find(x => x.id === L.quiz.id); if (!q) { q = { id: L.quiz.id, title: L.quiz.title, questions: L.quiz.questions.map(x => Object.assign({ answer: -1 }, x)) }; (m.quizzes = m.quizzes || []).push(q); } q.state = L.quiz.state; renderQuiz(); }
+    if (L.scene && L.scene.name && L.scene.name !== scene) { scene = L.scene.name; document.querySelectorAll('#sceneBar button').forEach(b => b.classList.toggle('active', b.dataset.scene === scene)); if (chan) chan.postMessage({ type: 'scene', scene, data: L.scene.data || {}, at: Date.now() }); }
+    Store.save();
+  }
 
-  /* ---------- meeting screen (separate window you share in Meet) ---------- */
-  let screenWin = null;
+  /* ---------- meeting screen (separate window shared in Meet) ---------- */
   $('lcOpenScreen').onclick = () => {
-    screenWin = window.open('screen.html', 'knpl-screen', 'width=1280,height=760');
+    window.open('screen.html?m=' + encodeURIComponent(cur), 'knpl-screen', 'width=1280,height=760');
     setTimeout(() => sendScene(scene), 900);
-    toast('In Google Meet: Present now → A window/tab → choose "KNPL Meeting Screen".', 7000);
+    toast('In Google Meet: Present now → A tab/window → "KNPL Meeting Screen". On a phone, open the screen and use Meet → Share screen.', 8000);
   };
   $('lcJoinMeet').onclick = () => { const m = mt(cur); m.meet ? window.open(m.meet, '_blank', 'noopener') : createMeet(m).then(renderLive); };
-  $('lcCheckinWa').onclick = () => { const m = mt(cur); wa([`*KNPL Meeting – ${m.title}*`, 'Please mark your attendance for today\'s KNPL meeting.', 'ഇന്നത്തെ KNPL മീറ്റിംഗിനുള്ള ഹാജർ രേഖപ്പെടുത്തുക.', '✅ ' + joinUrl(m), '', 'With Regards,', 'Team KNPL'].join('\n')); };
+  $('lcCheckinWa').onclick = () => openShare(mt(cur), 'checkin');
   $('sceneBar').onclick = e => { const b = e.target.closest('button[data-scene]'); if (b) sendScene(b.dataset.scene); };
-  if (chan) chan.onmessage = e => { if (e.data && e.data.type === 'hello') sendScene(scene); };
+  if (chan) chan.onmessage = e => { if (e.data && e.data.type === 'hello') sendScene(scene, true); };
 
   function sceneData(name) {
     const m = mt(cur); if (!m) return {};
-    const common = { title: m.title, type: m.type, date: fmtD(m.date), time: fmtT(m.time), now: (m.agenda || [])[m.current] ? `${m.current + 1}. ${m.agenda[m.current].t}` : '', brand: S().settings.brand };
-    if (name === 'welcome') return Object.assign(common, { joinUrl: joinUrl(m), agenda: (m.agenda || []).map(a => a.t) });
-    if (name === 'agenda') return Object.assign(common, { items: (m.agenda || []).map(a => ({ t: a.t, who: a.who, mins: a.mins })), current: m.current });
-    if (name === 'poll') { const p = livePoll(m) || (m.polls || []).slice(-1)[0]; return Object.assign(common, { poll: p ? { q: p.q, options: p.options, counts: p.counts || [], total: p.total || 0, state: p.state } : null, joinUrl: joinUrl(m) }); }
-    if (name === 'answer') { const q = (m.qa || []).filter(x => x.shown).slice(-1)[0]; return Object.assign(common, { qa: q || null }); }
-    if (name === 'attendance') return Object.assign(common, { people: attPeople() });
-    if (name === 'thanks') return Object.assign(common, { decisions: (m.agenda || []).flatMap(a => (a.decisions || '').split('\n').map(x => x.trim()).filter(Boolean)) });
-    return common;
+    const c = { title: m.title, heading: m.heading || '', subheading: m.subheading || '', type: m.type, date: fmtD(m.date), time: fmtT(m.time), now: (m.agenda || [])[m.current] ? `${m.current + 1}. ${m.agenda[m.current].t}` : '' };
+    if (name === 'welcome') return Object.assign(c, { joinUrl: joinUrl(m), agenda: (m.agenda || []).map(a => a.t), presenter: m.presenter || '' });
+    if (name === 'agenda') return Object.assign(c, { items: (m.agenda || []).map(a => ({ t: a.t, who: a.who, mins: a.mins })), current: m.current });
+    if (name === 'poll') { const p = livePoll(m) || (m.polls || []).slice(-1)[0]; return Object.assign(c, { poll: p ? { q: p.q, options: p.options, counts: p.counts || [], total: p.total || 0, state: p.state } : null, joinUrl: joinUrl(m) }); }
+    if (name === 'answer') { const q = (m.qa || []).filter(x => x.shown).slice(-1)[0]; return Object.assign(c, { qa: q ? { q: q.q, a: q.a, why: q.why, ml: q.ml, refs: q.refs } : null }); }
+    if (name === 'attendance') return Object.assign(c, { people: attPeople().map(p => ({ name: p.name, role: p.role, team: p.team })) });
+    if (name === 'quiz' || name === 'quizres') { const q = curQuiz(); const r = q && q.results;
+      return Object.assign(c, { quiz: q ? { title: q.title, n: q.questions.length, state: q.state, responders: r ? r.responders : 0,
+        questions: q.questions.map((x, i) => ({ q: x.q, correct: x.options[x.answer] || '', pct: r && r.questions[i] ? r.questions[i].correctPct : 0 })) } : null, joinUrl: joinUrl(m) }); }
+    if (name === 'explain') return Object.assign(c, { ex: m.explainShown || null });
+    if (name === 'thanks') return Object.assign(c, { decisions: (m.agenda || []).flatMap(a => (a.decisions || '').split('\n').map(x => x.trim()).filter(Boolean)) });
+    return c;
   }
-  function sendScene(name) {
+  function sendScene(name, quiet) {
     scene = name;
     document.querySelectorAll('#sceneBar button').forEach(b => b.classList.toggle('active', b.dataset.scene === name));
-    const msg = { type: 'scene', scene: name, data: sceneData(name), at: Date.now() };
+    const data = sceneData(name), msg = { type: 'scene', scene: name, data, at: Date.now() };
     try { localStorage.setItem('knpl.md.scene', JSON.stringify(msg)); } catch (e) {}
     if (chan) chan.postMessage(msg);
+    if (!quiet || name === 'attendance' || name === 'poll' || name === 'quiz' || name === 'quizres') pushLive({ scene: { name, data: name === 'board' ? {} : data, at: msg.at } });
   }
 
   /* ---------- AI rules assistant ---------- */
   async function ask(qEl, outEl, inMeeting) {
     const q = qEl.value.trim(); if (!q) return;
-    outEl.innerHTML = '<p class="muted small"><span class="spin"></span> Checking KNPL rules and data…</p>';
+    outEl.innerHTML = '<p class="muted small"><span class="spin"></span> Checking the KNPL rules, guide and decisions log…</p>';
     try {
-      const o = await Store.call('ask', { q });
+      const o = await ai('ask', { q });
       const refs = (o.sources || []).map(s => `<li><b>${esc(s.file)}</b>${s.quote ? ` – <i>“${esc(s.quote)}”</i>` : ''}</li>`).join('');
       const conf = { high: '✅ Found in the rules', medium: '⚠️ Partly covered – check before announcing', low: '❓ Not clearly in the rules' }[o.confidence] || '';
-      outEl.innerHTML = `<div class="ai-ans ${o.notFound ? 'nf' : ''}"><div class="ai-conf">${conf}</div><div class="ai-text">${esc(o.answer).replace(/\n/g, '<br>')}</div>
+      outEl.innerHTML = `<div class="ai-ans ${o.notFound ? 'nf' : ''}"><div class="ai-conf">${conf}</div><div class="ai-text">${esc(o.answer)}</div>
+        ${o.why ? `<div class="ai-why"><b>Why:</b> ${esc(o.why)}</div>` : ''}
+        ${o.answerMl ? `<details class="ai-ml"><summary>മലയാളം</summary><div class="ml">${esc(o.answerMl)}</div></details>` : ''}
         ${refs ? `<div class="ai-refs"><div class="muted small">Source</div><ul>${refs}</ul></div>` : ''}
-        ${inMeeting ? `<div class="row-gap wrap"><button class="btn sm primary" data-aishow>Show on screen</button><button class="btn sm" data-aimin>Add to notes</button><button class="btn sm" data-aicopy>Copy</button></div>` : ''}</div>`;
+        <div class="row-gap wrap">${inMeeting ? `<button class="btn sm primary" data-aishow>Show on screen</button><button class="btn sm" data-aimin>Add to notes</button>` : ''}<button class="btn sm" data-aicopy>Copy</button><button class="btn sm" data-claude title="Your own Claude can search your past KNPL chats">Ask Claude ↗</button></div></div>`;
+      const item = { q, a: o.answer, why: o.why || '', ml: o.answerMl || '', refs: (o.sources || []).map(s => s.file), at: Date.now() };
       if (inMeeting) {
-        const m = mt(cur); const item = { q, a: o.answer, refs: (o.sources || []).map(s => s.file), at: Date.now() }; (m.qa = m.qa || []).push(item); Store.save();
+        const m = mt(cur); (m.qa = m.qa || []).push(item); Store.save();
         outEl.querySelector('[data-aishow]').onclick = () => { item.shown = true; Store.save(); sendScene('answer'); };
-        outEl.querySelector('[data-aimin]').onclick = () => { $('agNotes').value += (($('agNotes').value ? '\n' : '') + `Q: ${q}\nA: ${o.answer}`); $('agNotes').dispatchEvent(new Event('input')); toast('Added to the notes.'); };
-        outEl.querySelector('[data-aicopy]').onclick = () => { navigator.clipboard.writeText(o.answer); toast('Copied.'); };
+        outEl.querySelector('[data-aimin]').onclick = () => { $('agNotes').value += (($('agNotes').value ? '\n' : '') + `Q: ${q} – A: ${o.answer}`); $('agNotes').dispatchEvent(new Event('input')); toast('Added to the notes.'); };
       }
-    } catch (e) { outEl.innerHTML = `<p class="err small">${esc(e.message)}</p>`; }
+      outEl.querySelector('[data-aicopy]').onclick = () => { navigator.clipboard.writeText(o.answer + (o.why ? '\nWhy: ' + o.why : '')); toast('Copied.'); };
+      outEl.querySelector('[data-claude]').onclick = () => askClaude(q);
+    } catch (e) { outEl.innerHTML = `<p class="err small">${esc(e.message)}</p><button class="btn sm" data-claude2>Ask Claude instead ↗</button>`; outEl.querySelector('[data-claude2]').onclick = () => askClaude(q); }
+  }
+  function askClaude(q) {
+    const text = `KNPL-7 question raised in a meeting: "${q}"\nPlease check my earlier KNPL-7 chats and decisions and give a short, conclusive answer with the reason in one line.`;
+    navigator.clipboard.writeText(text).catch(() => {});
+    window.open('https://claude.ai/new', '_blank', 'noopener');
+    toast('Question copied – paste it in Claude (turn on "Search and reference past chats").', 6000);
   }
   $('aiAsk').onclick = () => ask($('aiQ'), $('aiOut'), true);
   $('aiQ').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask($('aiQ'), $('aiOut'), true); } };
   $('kbAsk').onclick = () => ask($('kbQ'), $('kbOut'), false);
 
+  /* ---------- raised hands & mute requests ---------- */
+  function renderHands() {
+    const n = hands.length;
+    ['handsN', 'handsNm'].forEach(id => { $(id).textContent = n || ''; $(id).classList.toggle('ping', n > lastHandsN); });
+    if (n > lastHandsN) { try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = .05; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .15); } catch (e) {} }
+    lastHandsN = n;
+    $('handList').innerHTML = n ? hands.slice().sort((a, b) => a.at - b.at).map((h, i) => `<div class="hand ${h.state}">
+        <span class="h-n">${i + 1}</span><div class="h-body"><b>${esc(h.name)}</b><small>${esc(h.role || '')}${h.team ? ' · ' + esc(h.team) : ''} · ${new Date(h.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</small>${h.q ? `<div class="h-q">“${esc(h.q)}”</div>` : ''}</div>
+        <div class="h-act">${h.state === 'floor' ? '<span class="badge present">🎤 Speaking</span>' : `<button class="btn sm primary" data-floor="${esc(h.dev)}">🎤 Give floor</button>`}
+        <button class="btn sm" data-mute="${esc(h.dev)}" title="Ask to mute">🔇</button><button class="btn sm" data-done="${esc(h.dev)}" title="Lower hand">✓</button>${h.q ? `<button class="btn sm" data-hq="${esc(h.q)}" title="Ask the rules assistant">💡</button>` : ''}</div></div>`).join('')
+      : '<p class="muted small">No hands raised. Members tap ✋ on their phone.</p>';
+  }
+  async function handSet(dev, state) {
+    try { const o = await Store.call('handSet', { meetingId: cur, deviceId: dev, state, by: meRole() }); hands = o.hands || hands; renderHands(); }
+    catch (e) { toast(e.message); }
+  }
+  $('handList').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.floor) { handSet(b.dataset.floor, 'floor'); toast('Told them to unmute and speak. If Meet audio lock is on, switch "Turn on their microphone" on.', 5000); }
+    if (b.dataset.mute) { handSet(b.dataset.mute, 'mute'); toast('Asked to mute. You can also mute them in Meet: People → 🔇.', 4000); }
+    if (b.dataset.done) handSet(b.dataset.done, 'done');
+    if (b.dataset.hq) { $('aiQ').value = b.dataset.hq; setTab('ask'); if (document.body.dataset.m) $('lcBottom').querySelector('[data-m=ask]').click(); ask($('aiQ'), $('aiOut'), true); }
+  };
+  $('muteAll').onclick = () => { pushLive({ muteAllAt: Date.now() }); toast('Everyone is asked to mute. In Meet: People → Mute all.', 4500); };
+  $('handsClear').onclick = () => { if (confirm('Lower all hands?')) handSet('', 'clear'); };
+
   /* ---------- polls ---------- */
   const PRE = { yn: 'Yes\nNo\nAbstain', ab: 'Option A\nOption B' };
   document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => { $('pollOpts').value = PRE[b.dataset.preset] || ''; if (b.dataset.preset === 'free') $('pollOpts').focus(); });
-  function curPoll() { const m = mt(cur); return (m.polls || []).slice(-1)[0]; }
+  const curPoll = () => (mt(cur).polls || []).slice(-1)[0];
   function renderPoll() {
-    const p = curPoll(), live = p && p.state !== 'draft';
+    const p = curPoll(), live = p && p.state !== 'draft' && !(p.state === 'closed' && p.hidden);
     $('pollEdit').classList.toggle('hidden', !!live); $('pollLive').classList.toggle('hidden', !live);
-    $('pollState').textContent = p ? (p.state === 'open' ? '● Voting open' : p.state === 'closed' ? 'Closed' : '') : '';
+    $('pollState').textContent = p && live ? (p.state === 'open' ? '● Voting open' : 'Closed') : '';
     $('pollState').className = 'badge ' + (p && p.state === 'open' ? 'absent' : '');
     if (live) {
       $('pollLiveQ').textContent = p.q; const tot = p.total || 0;
@@ -221,107 +452,278 @@
       $('pollClose').classList.toggle('hidden', p.state !== 'open');
     }
   }
-  $('pollStart').onclick = async () => {
+  $('pollStart').onclick = () => {
     const q = $('pollQ').value.trim(), options = $('pollOpts').value.split('\n').map(x => x.trim()).filter(Boolean);
     if (!q || options.length < 2) return toast('Type the question and at least 2 options.');
     if (!Store.conn.url) return toast('Connect the Google backend (Settings) so members can vote from their phones.', 5000);
     const m = mt(cur); (m.polls = m.polls || []).push({ id: Store.uid(), q, options, state: 'open', counts: [], total: 0, startedAt: Date.now() }); Store.save();
-    renderPoll(); pushLive(); sendScene('poll'); startPollWatch();
-    toast('Poll is open. Members vote on their check-in page.');
+    renderPoll(); sendScene('poll'); toast('Poll is open – members vote on their phones.');
   };
-  $('pollClose').onclick = async () => { const p = curPoll(); await fetchResults(); p.state = 'closed'; p.showResults = true; Store.save(); renderPoll(); pushLive(); sendScene('poll'); clearInterval(pollT); };
+  $('pollClose').onclick = async () => { const p = curPoll(); p.state = 'closed'; p.showResults = true; Store.save(); renderPoll(); sendScene('poll'); };
   $('pollShow').onclick = () => sendScene('poll');
-  $('pollNew').onclick = () => { const p = curPoll(); if (p && p.state === 'open' && !confirm('Close the current poll and start a new one?')) return; if (p) { p.state = 'closed'; p.showResults = false; } Store.save(); $('pollQ').value = ''; $('pollEdit').classList.remove('hidden'); $('pollLive').classList.add('hidden'); pushLive(); };
+  $('pollNew').onclick = () => { const p = curPoll(); if (p && p.state === 'open' && !confirm('Close the current poll and start a new one?')) return; if (p) { p.state = 'closed'; p.showResults = false; p.hidden = true; } Store.save(); $('pollQ').value = ''; renderPoll(); pushLive(); };
   $('pollToMin').onclick = () => {
     const p = curPoll(); if (!p) return;
-    const res = p.options.map((o, i) => `${o} ${(p.counts || [])[i] || 0}`).join(', ');
-    $('agDecisions').value += ($('agDecisions').value ? '\n' : '') + `Poll – ${p.q}: ${res} (total ${p.total || 0})`; $('agDecisions').dispatchEvent(new Event('input')); toast('Added to decisions.');
+    $('agDecisions').value += ($('agDecisions').value ? '\n' : '') + `Poll – ${p.q}: ${p.options.map((o, i) => `${o} ${(p.counts || [])[i] || 0}`).join(', ')} (total ${p.total || 0})`; $('agDecisions').dispatchEvent(new Event('input')); toast('Added to decisions.');
   };
-  $('pollShareWa').onclick = () => { const m = mt(cur); wa(['Please vote in the live poll of the KNPL meeting.', 'KNPL മീറ്റിംഗിലെ ലൈവ് പോളിൽ വോട്ട് ചെയ്യുക.', '🗳 ' + joinUrl(m), '', 'Team KNPL'].join('\n')); };
-  async function fetchResults() {
-    const p = curPoll(); if (!p || !Store.conn.url) return;
-    try { const o = await Store.call('results', { pollId: p.id }); p.counts = p.options.map(op => o.counts[op] || 0); p.total = o.total; Store.save(); renderPoll(); if (scene === 'poll') sendScene('poll'); } catch (e) {}
+
+  /* ---------- quiz ---------- */
+  const curQuiz = () => { const m = cur && mt(cur); return m ? (m.quizzes || []).slice(-1)[0] : null; };
+  function renderTopics() {
+    const m = mt(cur);
+    $('quizTopics').innerHTML = (m.agenda || []).map((a, i) => `<label class="chip"><input type="checkbox" data-ti="${i}" ${i > 0 || (m.agenda || []).length === 1 ? 'checked' : ''}> ${esc(a.t)}</label>`).join('') || '<span class="muted small">Add agenda items first.</span>';
   }
-  function startPollWatch() { clearInterval(pollT); pollT = setInterval(fetchResults, 3000); fetchResults(); }
+  function renderQuiz() {
+    const q = curQuiz(), live = q && q.state !== 'draft';
+    $('quizMake').classList.toggle('hidden', !!live); $('quizLive').classList.toggle('hidden', !live);
+    $('quizState').textContent = q ? { draft: 'Draft', open: '● Live', closed: 'Closed' }[q.state] : '';
+    $('quizState').className = 'badge ' + (q && q.state === 'open' ? 'absent' : '');
+    if (!live) renderQuizEdit(); else renderQuizLive();
+  }
+  function renderQuizEdit() {
+    const q = curQuiz(); const qs = q && q.state === 'draft' ? q.questions : [];
+    $('quizStartRow').classList.toggle('hidden', !qs.length);
+    $('quizEdit').innerHTML = qs.map((x, i) => `<div class="qe" data-qi="${i}"><div class="qe-h"><b>Q${i + 1}</b><span class="grow"></span><button class="btn sm" data-qdel="${i}">✕</button></div>
+      <textarea data-f="q" rows="2">${esc(x.q)}</textarea>${x.qm ? `<div class="ml small muted">${esc(x.qm)}</div>` : ''}
+      ${[0, 1, 2, 3].map(j => `<label class="qe-o"><input type="radio" name="ans${i}" data-ans="${j}" ${x.answer === j ? 'checked' : ''}><input data-o="${j}" value="${esc((x.options || [])[j] || '')}" placeholder="Option ${j + 1}"></label>`).join('')}
+      ${x.source ? `<div class="small muted">Source: ${esc(x.source)}</div>` : ''}</div>`).join('');
+  }
+  $('quizEdit').oninput = e => {
+    const box = e.target.closest('[data-qi]'); if (!box) return; const q = curQuiz(), x = q.questions[+box.dataset.qi];
+    if (e.target.dataset.f === 'q') { x.q = e.target.value; x.qm = ''; }
+    if (e.target.dataset.o != null) { (x.options = x.options || [])[+e.target.dataset.o] = e.target.value; x.optionsMl = []; }
+    if (e.target.dataset.ans != null) x.answer = +e.target.dataset.ans;
+    Store.save();
+  };
+  $('quizEdit').onclick = e => { const b = e.target.closest('[data-qdel]'); if (b) { curQuiz().questions.splice(+b.dataset.qdel, 1); Store.save(); renderQuizEdit(); } };
+  function draftQuiz() { const m = mt(cur); let q = curQuiz(); if (!q || q.state !== 'draft') { q = { id: Store.uid(), title: 'Quick quiz', questions: [], state: 'draft' }; (m.quizzes = m.quizzes || []).push(q); } return q; }
+  $('quizAddQ').onclick = () => { draftQuiz().questions.push({ q: '', options: ['', '', '', ''], answer: 0 }); Store.save(); renderQuizEdit(); };
+  $('quizGen').onclick = async () => {
+    const m = mt(cur); const idx = [...$('quizTopics').querySelectorAll('[data-ti]:checked')].map(x => +x.dataset.ti);
+    if (!idx.length) return toast('Tick at least one topic.');
+    const topic = idx.map(i => { const a = m.agenda[i]; return `TOPIC: ${a.t}${a.who ? ' (presented by ' + a.who + ')' : ''}\nNotes: ${a.notes || '-'}\nDecisions: ${a.decisions || '-'}`; }).join('\n\n');
+    $('quizMsg').innerHTML = '<span class="spin"></span> Making questions from the rules and your notes…'; $('quizGen').disabled = true;
+    try { const o = await ai('quizGen', { topic, n: +$('quizN').value }); const q = draftQuiz(); q.title = o.title; q.questions = o.questions; Store.save(); $('quizMsg').textContent = 'Check each question and the ticked answer, then press ▶ Start quiz.'; renderQuizEdit(); }
+    catch (e) { $('quizMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; } finally { $('quizGen').disabled = false; }
+  };
+  $('quizStart').onclick = async () => {
+    const q = curQuiz(); q.questions = q.questions.filter(x => x.q.trim() && x.options.filter(o => String(o).trim()).length >= 2);
+    if (!q.questions.length) return toast('Add at least one complete question.');
+    if (q.questions.some(x => !(x.answer >= 0) || !String(x.options[x.answer] || '').trim())) return toast('Tick the correct answer for every question.');
+    if (!Store.conn.url) return toast('Connect the Google backend (Settings) first.', 4000);
+    try { await Store.call('quizOpen', { meetingId: cur, quiz: q }); q.state = 'open'; Store.save(); renderQuiz(); sendScene('quiz'); toast('Quiz is live on members\' phones.'); }
+    catch (e) { toast(e.message, 4000); }
+  };
+  function renderQuizLive() {
+    const q = curQuiz(); if (!q) return; const r = q.results || { responders: 0, questions: [], people: [] };
+    $('quizResp').textContent = r.responders;
+    $('quizClose').classList.toggle('hidden', q.state !== 'open');
+    $('quizBars').innerHTML = q.questions.map((x, i) => { const s = r.questions[i] || { correctPct: 0, counts: [] }; const pc = s.correctPct;
+      const wrongIdx = (s.counts || []).map((c, j) => j === x.answer ? -1 : c).reduce((b, c, j, a) => c > (a[b] ?? -1) ? j : b, -1);
+      return `<div class="qb ${r.responders ? pc >= 75 ? 'good' : pc >= 50 ? 'mid' : 'low' : ''}"><div class="qb-t"><span><b>Q${i + 1}.</b> ${esc(x.q)}</span><b>${pc}%</b></div>
+        <div class="pbar-b"><i style="width:${pc}%"></i></div>
+        <div class="qb-f small"><span>✔ ${esc(x.options[x.answer] || '')}</span>${wrongIdx >= 0 && (s.counts || [])[wrongIdx] ? `<span class="muted">Most chosen wrong: ${esc(x.options[wrongIdx])} (${s.counts[wrongIdx]})</span>` : ''}<span class="grow"></span><button class="btn sm" data-explain="${i}" data-wrong="${wrongIdx}">🔍 Explain</button></div>
+        <div class="qb-ex" id="qex${i}">${x.ex ? exHtml(x.ex) : ''}</div></div>`; }).join('');
+    $('quizPeople').innerHTML = r.people.length ? r.people.map(p => `<div class="att-p"><span>${esc(p.name)}</span><b>${p.score}/${p.total}</b></div>`).join('') : 'No answers yet.';
+  }
+  const exHtml = ex => `<div class="ex-box"><div>${esc(ex.en)}</div>${ex.ml ? `<div class="ml">${esc(ex.ml)}</div>` : ''}<button class="btn sm primary" data-exshow>Show on screen</button></div>`;
+  $('quizBars').onclick = async e => {
+    const b = e.target.closest('[data-explain]'), s = e.target.closest('[data-exshow]'); const q = curQuiz();
+    if (s) { const i = +s.closest('.qb-ex').id.slice(3), x = q.questions[i]; mt(cur).explainShown = { n: i + 1, q: x.q, qm: x.qm || '', correct: x.options[x.answer], en: x.ex.en, ml: x.ex.ml }; Store.save(); sendScene('explain'); return; }
+    if (!b) return; const i = +b.dataset.explain, x = q.questions[i], box = $('qex' + i);
+    box.innerHTML = '<p class="muted small"><span class="spin"></span> Preparing a simple explanation from the rules…</p>';
+    try { const o = await ai('explain', { q: x.q, options: x.options, correct: x.options[x.answer], wrong: +b.dataset.wrong >= 0 ? x.options[+b.dataset.wrong] : '' }); x.ex = o; Store.save(); box.innerHTML = exHtml(o); }
+    catch (err) { box.innerHTML = `<p class="err small">${esc(err.message)}</p>`; }
+  };
+  $('quizShowRes').onclick = () => sendScene('quizres');
+  $('quizClose').onclick = async () => { const q = curQuiz(); try { await Store.call('quizClose', { meetingId: cur }); q.state = 'closed'; Store.save(); renderQuiz(); sendScene('quizres'); toast('Quiz closed – members now see their score and the answers.'); } catch (e) { toast(e.message); } };
+  $('quizNew').onclick = () => { if (!confirm('Start a new quiz? The current results stay in the minutes and guide.')) return; const m = mt(cur); (m.quizzes = m.quizzes || []).push({ id: Store.uid(), title: 'Quick quiz', questions: [], state: 'draft' }); Store.save(); renderQuiz(); };
 
   /* ---------- attendance ---------- */
-  let remoteAtt = [];
-  function attPeople() { const m = mt(cur); return remoteAtt.concat((m.attendees || []).map(a => Object.assign({ manual: true }, a))); }
-  async function refreshAtt() {
-    const m = cur && mt(cur); if (!m) return;
-    if (Store.conn.url) { try { const o = await Store.call('checkins', { meetingId: m.id }); remoteAtt = o.list || []; m.attCount = remoteAtt.length + (m.attendees || []).length; } catch (e) {} }
-    const ppl = attPeople();
-    $('attCount').textContent = ppl.length;
-    $('attList').innerHTML = ppl.length ? ppl.map(p => `<div class="att-p"><b>${esc(p.name)}</b><span class="muted small">${esc(p.role || '')}${p.team ? ' · ' + esc(p.team) : ''}${p.manual ? ' · added' : ''}</span></div>`).join('') : '<p class="muted small">No one has checked in yet. Send the check-in link (✅) to the WhatsApp group.</p>';
-    if (scene === 'attendance') sendScene('attendance');
+  function attPeople() {
+    const m = mt(cur), seen = new Set(), out = [];
+    remoteAtt.forEach(p => { if (seen.has(p.contactId)) return; seen.add(p.contactId); out.push(p); });
+    (m.present || []).forEach(id => { if (seen.has(id)) return; const c = contact(id); if (c) { seen.add(id); out.push({ contactId: id, name: c.name, role: c.role, team: c.team, manual: true }); } });
+    return out;
   }
+  function attendance(m) {
+    const ppl = attPeople(), pres = new Set(ppl.map(p => p.contactId));
+    const absent = (m.invitees || []).filter(id => !pres.has(id)).map(contact).filter(Boolean);
+    return { present: ppl, absent };
+  }
+  function renderAtt() {
+    const m = cur && mt(cur); if (!m) return; const a = attendance(m);
+    $('attCount').textContent = a.present.length; $('attN').textContent = a.present.length || '';
+    $('attSummary').innerHTML = (m.invitees || []).length ? `✅ ${a.present.length} present · ⏳ ${a.absent.length} of ${(m.invitees || []).length} invited not yet here` : 'No invite list – use 📲 Share to choose invitees, so absentees can be tracked.';
+    $('attList').innerHTML = a.present.length ? a.present.map(p => `<div class="att-p"><span><b>${esc(p.name)}</b><small class="muted"> ${ICON[p.role] || ''} ${esc(p.role || '')}${p.team ? ' · ' + esc(p.team) : ''}${p.manual ? ' · marked' : ''}</small></span>
+        ${p.dev ? `<span class="att-act"><button class="btn sm" data-afloor="${esc(p.dev)}" title="Invite to speak">🎤</button><button class="btn sm" data-amute="${esc(p.dev)}" title="Ask to mute">🔇</button></span>` : ''}</div>`).join('')
+      + (a.absent.length ? `<details class="att-abs"><summary>Not yet here (${a.absent.length})</summary>${a.absent.map(c => `<div class="att-p muted"><span>${esc(c.name)} <small>${esc(c.role)}</small></span><button class="btn sm" data-remind="${c.id}" title="Send reminder">🔔</button></div>`).join('')}</details>` : '')
+      : '<p class="muted small">No one has checked in yet. Send the check-in links (✅).</p>';
+  }
+  $('attList').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.afloor) { handSet(b.dataset.afloor, 'floor'); toast('Invited to speak.'); }
+    if (b.dataset.amute) { handSet(b.dataset.amute, 'mute'); toast('Asked to mute.'); }
+    if (b.dataset.remind) { const m = mt(cur), c = contact(b.dataset.remind); window.open(`https://wa.me/${Docs.phoneFull(c.whatsapp)}?text=${encodeURIComponent(personalize(template(m, 'remind'), m, c))}`, '_blank', 'noopener'); }
+  };
   const attDlg = $('attDlg');
-  $('attRole').innerHTML = KNPL_ROLES.map(r => `<option>${r}</option>`).join('');
-  $('attTeam').innerHTML = '<option value="">–</option>' + KNPL_TEAMS.map(t => `<option>${t}</option>`).join('');
-  $('attAdd').onclick = () => { $('attForm').reset(); attDlg.showModal(); };
+  function renderAttPick() {
+    const m = mt(cur), q = $('attSearch').value.trim().toLowerCase(), pres = new Set(attPeople().map(p => p.contactId));
+    const list = S().contacts.filter(c => !q || `${c.name} ${c.team}`.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 200);
+    $('attPick').innerHTML = list.map(c => `<label class="sh-p"><input type="checkbox" data-pc="${c.id}" ${pres.has(c.id) ? 'checked' : ''} ${remoteAtt.some(r => r.contactId === c.id) ? 'disabled' : ''}><span><b>${esc(c.name)}</b><small>${esc(c.role)}${c.team ? ' · ' + esc(c.team) : ''}</small></span></label>`).join('') || '<p class="muted small">Directory is empty – add people in People.</p>';
+  }
+  $('attAdd').onclick = () => { $('attSearch').value = ''; renderAttPick(); attDlg.showModal(); };
+  $('attSearch').oninput = renderAttPick;
+  $('attPick').onchange = e => { const id = e.target.dataset.pc; if (!id) return; const m = mt(cur); m.present = m.present || []; if (e.target.checked) m.present.push(id); else m.present = m.present.filter(x => x !== id); Store.save(); renderAtt(); };
   $('attCancel').onclick = () => attDlg.close();
-  $('attForm').onsubmit = e => { e.preventDefault(); const f = $('attForm'); const m = mt(cur); (m.attendees = m.attendees || []).push({ name: f.name.value.trim(), role: f.role.value, team: f.team.value }); Store.save(); attDlg.close(); refreshAtt(); };
 
-  /* ---------- minutes ---------- */
+  /* ================= MINUTES ================= */
+  function quizSummary(m) {
+    return (m.quizzes || []).filter(q => q.state !== 'draft').map(q => { const r = q.results || { responders: 0, questions: [] };
+      return `Quiz "${q.title}" – ${r.responders} answered:\n` + q.questions.map((x, i) => `- Q${i + 1}: ${x.q} → correct: ${x.options[x.answer]} (${(r.questions[i] || {}).correctPct || 0}% correct)${x.ex ? ' · Explained: ' + x.ex.en : ''}`).join('\n'); }).join('\n\n');
+  }
   function momText(m) {
-    const ppl = attPeople(); const lines = [];
-    lines.push(`# Minutes of Meeting – ${m.title}`, `Date: ${fmtD(m.date)} · Time: ${fmtT(m.time)} · Meeting for: ${m.type}`, `Presenter: ${m.presenter || S().settings.presenter || '–'}`, '');
-    lines.push(`## Attendance (${ppl.length})`); ppl.forEach(p => lines.push(`- ${p.name}${p.role ? ' – ' + p.role : ''}${p.team ? ' (' + p.team + ')' : ''}`)); lines.push('');
-    lines.push('## Agenda & discussion');
-    (m.agenda || []).forEach((a, i) => {
-      lines.push(`### ${i + 1}. ${a.t}${a.who ? ' – ' + a.who : ''}`);
-      (a.notes || '').split('\n').map(x => x.trim()).filter(Boolean).forEach(x => lines.push('- ' + x));
-      const dec = (a.decisions || '').split('\n').map(x => x.trim()).filter(Boolean); if (dec.length) { lines.push('**Decisions:**'); dec.forEach(x => lines.push('- ' + x)); }
+    const a = attendance(m), L = [];
+    L.push(`# Minutes of Meeting – ${m.title}`, [m.heading, m.subheading].filter(Boolean).join(' · '), `Date: ${fmtD(m.date)} · Time: ${fmtT(m.time)} · Meeting for: ${m.type}`, `Presenter: ${m.presenter || S().settings.presenter || '–'}${m.moderator ? ' · Moderator: ' + m.moderator : ''}`, '');
+    L.push(`## Attendance – present (${a.present.length})`); a.present.forEach(p => L.push(`- ${p.name}${p.role ? ' – ' + p.role : ''}${p.team ? ' (' + p.team + ')' : ''}`));
+    if (a.absent.length) { L.push('', `## Invited but absent (${a.absent.length})`); a.absent.forEach(c => L.push(`- ${c.name} – ${c.role}`)); }
+    L.push('', '## Agenda & discussion');
+    (m.agenda || []).forEach((g, i) => {
+      L.push(`### ${i + 1}. ${g.t}${g.who ? ' – ' + g.who : ''}`);
+      (g.notes || '').split('\n').map(x => x.trim()).filter(Boolean).forEach(x => L.push('- ' + x));
+      const dec = (g.decisions || '').split('\n').map(x => x.trim()).filter(Boolean); if (dec.length) { L.push('**Decisions:**'); dec.forEach(x => L.push('- ' + x)); }
     });
-    const acts = (m.agenda || []).flatMap(a => (a.actions || '').split('\n').map(x => x.trim()).filter(Boolean));
-    if (acts.length) { lines.push('', '## Action items', '| Task | Responsible | By |', '|---|---|---|'); acts.forEach(x => { const [t, w, b] = x.split(/\s+[–-]\s+/); lines.push(`| ${t || x} | ${w || ''} | ${b || ''} |`); }); }
-    const polls = (m.polls || []).filter(p => p.total);
-    if (polls.length) { lines.push('', '## Polls'); polls.forEach(p => lines.push(`- ${p.q}: ` + p.options.map((o, i) => `${o} ${(p.counts || [])[i] || 0}`).join(', ') + ` (total ${p.total})`)); }
-    lines.push('', 'With Regards,', 'Team KNPL');
-    return lines.join('\n');
+    const qa = (m.qa || []); if (qa.length) { L.push('', '## Questions raised'); qa.forEach(x => L.push(`- ${x.q} → ${x.a}`)); }
+    const acts = (m.agenda || []).flatMap(g => (g.actions || '').split('\n').map(x => x.trim()).filter(Boolean));
+    if (acts.length) { L.push('', '## Action items', '| Task | Responsible | By |', '|---|---|---|'); acts.forEach(x => { const [t, w, b] = x.split(/\s+[–-]\s+/); L.push(`| ${t || x} | ${w || ''} | ${b || ''} |`); }); }
+    const polls = (m.polls || []).filter(p => p.total); if (polls.length) { L.push('', '## Polls'); polls.forEach(p => L.push(`- ${p.q}: ` + p.options.map((o, i) => `${o} ${(p.counts || [])[i] || 0}`).join(', ') + ` (total ${p.total})`)); }
+    const qs = quizSummary(m); if (qs) L.push('', '## Quiz', qs);
+    L.push('', 'With Regards,', 'Team KNPL');
+    return L.join('\n');
   }
   const momDlg = $('momDlg');
-  function openMom(fromList) { const m = mt(cur); $('momText').value = m.mom || momText(m); $('momMsg').textContent = ''; momDlg.showModal(); }
-  $('lcFinish').onclick = () => { refreshAtt().then(() => openMom()); };
+  function openMom() { const m = mt(cur); $('momText').value = m.mom || momText(m); $('momMsg').textContent = m.mom ? 'Saved minutes. Clear the box to rebuild from the notes.' : ''; momDlg.showModal(); }
+  $('lcFinish').onclick = () => { pulse().then(openMom); };
   $('momClose').onclick = () => { mt(cur).mom = $('momText').value; Store.save(); momDlg.close(); };
   $('momAI').onclick = async () => {
+    if (!$('momText').value.trim()) $('momText').value = momText(mt(cur));
     $('momMsg').innerHTML = '<span class="spin"></span> Writing…';
     try { const o = await Store.call('mom', { draft: $('momText').value }); $('momText').value = o.text; $('momMsg').textContent = 'Done – please check names, numbers and decisions.'; }
     catch (e) { $('momMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
   };
-  async function momPdf() { const m = mt(cur); m.mom = $('momText').value; Store.save(); return { blob: await Docs.pdf({ title: 'Minutes of Meeting', subtitle: m.title, blocks: Docs.mdToBlocks(m.mom.replace(/^# .*\n/, '')), headRight: fmtD(m.date) }), name: Docs.safeName(`KNPL_MoM_${m.title}_${m.date}`) + '.pdf' }; }
+  async function momPdf() { const m = mt(cur); m.mom = $('momText').value || momText(m); Store.save(); return { blob: await Docs.pdf({ title: 'Minutes of Meeting', subtitle: m.title, blocks: Docs.mdToBlocks(m.mom.replace(/^# .*\n/, '')), headRight: fmtD(m.date) }), name: Docs.safeName(`KNPL_MoM_${m.title}_${m.date}`) + '.pdf' }; }
   $('momPdf').onclick = async () => { const o = await momPdf(); Docs.download(o.blob, o.name); };
   $('momSend').onclick = async () => {
-    const m = mt(cur), o = await momPdf();
-    let url = '';
-    if (Store.conn.url) { try { url = (await Docs.upload(o.blob, o.name, 'MoM')).url; m.momUrl = url; Store.save(); } catch (e) { toast('Upload failed: ' + e.message, 4000); } }
+    const m = mt(cur), o = await momPdf(); let url = '';
+    if (Store.conn.url) { try { url = (await Docs.upload(o.blob, o.name, 'Minutes')).url; m.momUrl = url; Store.save(); } catch (e) { toast('Upload failed: ' + e.message, 4000); } }
     if (!url) { Docs.download(o.blob, o.name); toast('PDF downloaded – attach it in WhatsApp.', 4000); }
-    wa([`*Minutes – KNPL Meeting: ${m.title}*`, `Minutes of the KNPL meeting held on ${fmtD(m.date)} are ready.`, `${fmtD(m.date)}-ന് നടന്ന KNPL മീറ്റിംഗിന്റെ മിനിറ്റ്സ് തയ്യാറാണ്.`, url ? '📄 ' + url : '', '', 'With Regards,', 'Team KNPL'].join('\n'));
+    window.open('https://wa.me/?text=' + encodeURIComponent([`*Minutes – ${m.title}*`, `Minutes of the KNPL meeting held on ${fmtD(m.date)} are ready.`, `${fmtD(m.date)}-ന് നടന്ന KNPL മീറ്റിംഗിന്റെ മിനിറ്റ്സ് തയ്യാറാണ്.`, url ? '📄 ' + url : '', '', 'With Regards,', 'Team KNPL'].join('\n')), '_blank', 'noopener');
   };
 
-  /* ---------- knowledge ---------- */
-  $('kbRefresh').onclick = async () => {
+  /* ================= MALAYALAM GUIDE ================= */
+  const gDlg = $('gDlg');
+  function attBlock(m) {
+    const a = attendance(m);
+    return { present: a.present.map(p => p.name), absent: a.absent.map(c => c.name), absentIds: a.absent.map(c => c.id) };
+  }
+  function openGuide() {
+    const m = mt(cur); $('gText').value = m.guide || ''; $('gMsg').textContent = m.guide ? '' : 'Press ✨ to write the guide.';
+    const a = attBlock(m);
+    $('gAtt').innerHTML = `<b>✅ Present (${a.present.length}):</b> ${esc(a.present.join(', ') || '–')}<br><b>⏳ Absent (${a.absent.length}):</b> ${esc(a.absent.join(', ') || ((m.invitees || []).length ? '–' : 'no invite list'))}`;
+    gDlg.showModal();
+  }
+  $('lcGuide').onclick = () => { pulse().then(openGuide); };
+  $('gClose').onclick = () => { mt(cur).guide = $('gText').value; Store.save(); gDlg.close(); };
+  $('gMake').onclick = async () => {
+    const m = mt(cur);
+    const meeting = [`${m.heading || ''} – ${m.title}`, `Date: ${fmtD(m.date)} · For: ${m.type} · Presenter: ${m.presenter || ''}`, ...(m.agenda || []).map((g, i) => `TOPIC ${i + 1}: ${g.t}${g.who ? ' (by ' + g.who + ')' : ''}\nNotes: ${g.notes || '-'}\nDecisions: ${g.decisions || '-'}\nActions: ${g.actions || '-'}`), (m.qa || []).length ? 'Questions raised: ' + m.qa.map(x => `${x.q} → ${x.a}`).join(' | ') : ''].join('\n\n');
+    $('gMsg').innerHTML = '<span class="spin"></span> Writing the Malayalam guide from the meeting and the rules…'; $('gMake').disabled = true;
+    try { const o = await ai('guide', { meeting, quiz: quizSummary(m) }); $('gText').value = o.text; m.guide = o.text; Store.save(); $('gMsg').textContent = 'Ready – please read through before sharing.'; }
+    catch (e) { $('gMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; } finally { $('gMake').disabled = false; }
+  };
+  async function guidePdf() {
+    const m = mt(cur); m.guide = $('gText').value; Store.save(); const a = attBlock(m);
+    const md = m.guide + `\n\n## ഹാജർ (Attendance)\n**Present / പങ്കെടുത്തവർ (${a.present.length}):** ${a.present.join(', ') || '–'}\n\n**Absent / പങ്കെടുക്കാത്തവർ (${a.absent.length}):** ${a.absent.join(', ') || '–'}\n\nWith Regards,\nTeam KNPL`;
+    return { blob: await Docs.pdf({ title: 'മീറ്റിംഗ് ഗൈഡ് · Meeting Guide', subtitle: `${m.heading ? m.heading + ' – ' : ''}${m.title}`, blocks: Docs.mdToBlocks(md), headRight: fmtD(m.date) }), name: Docs.safeName(`KNPL_Guide_${m.title}_${m.date}`) + '.pdf' };
+  }
+  $('gPdf').onclick = async () => { if (!$('gText').value.trim()) return toast('Write the guide first.'); const o = await guidePdf(); Docs.download(o.blob, o.name); };
+  async function guideUpload() {
+    const m = mt(cur), o = await guidePdf();
+    if (Store.conn.url) { try { m.guideUrl = (await Docs.upload(o.blob, o.name, 'Guides')).url; Store.save(); return true; } catch (e) { toast('Upload failed: ' + e.message, 4000); } }
+    Docs.download(o.blob, o.name); toast('PDF downloaded – attach it in WhatsApp.', 4000); return false;
+  }
+  $('gShare').onclick = async () => {
+    if (!$('gText').value.trim()) return toast('Write the guide first.');
+    const m = mt(cur); $('gMsg').innerHTML = '<span class="spin"></span> Saving the PDF to Drive…'; await guideUpload(); $('gMsg').textContent = '';
+    const a = attBlock(m);
+    const text = [`*📘 ${m.heading ? m.heading + ' – ' : ''}${m.title}*`, `Malayalam guide from the KNPL meeting on ${fmtD(m.date)}.`, `${fmtD(m.date)}-ലെ KNPL മീറ്റിംഗിന്റെ മലയാളം ഗൈഡ്.`,
+      'Please read it, especially if you could not attend.', 'മീറ്റിംഗിൽ പങ്കെടുക്കാൻ കഴിയാത്തവർ പ്രത്യേകിച്ചും ഇത് വായിക്കുക.', m.guideUrl ? '📘 ' + m.guideUrl : '', '',
+      `*✅ Present / പങ്കെടുത്തവർ (${a.present.length})*`, a.present.join(', ') || '–', '', `*⏳ Absent / പങ്കെടുക്കാത്തവർ (${a.absent.length})*`, a.absent.join(', ') || '–', '', 'With Regards,', 'Team KNPL'].join('\n');
+    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener'); toast('Choose the KNPL group in WhatsApp.');
+  };
+  $('gAbsent').onclick = async () => {
+    if (!$('gText').value.trim()) return toast('Write the guide first.');
+    const m = mt(cur), a = attBlock(m); if (!a.absentIds.length) return toast('No absentees on the invite list.');
+    if (!m.guideUrl) { $('gMsg').innerHTML = '<span class="spin"></span> Saving the PDF to Drive…'; await guideUpload(); $('gMsg').textContent = ''; }
+    gDlg.close(); openShare(m, 'guide', false, a.absentIds);
+  };
+
+  /* ================= RULES & DATA ================= */
+  let kbLoaded = false, replaceId = null;
+  async function refreshKb() {
     $('kbList').innerHTML = '<div class="empty"><span class="spin"></span> Reading the Drive folder…</div>';
     try {
-      const o = await Store.call('kb'); if (o.folderUrl) $('kbOpen').href = o.folderUrl;
-      $('kbList').innerHTML = o.files.length ? `<table><thead><tr><th>File</th><th>Type</th><th>Updated</th><th>Read by AI</th></tr></thead><tbody>${o.files.map(f => `<tr><td><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.name)}</a></td><td>${esc(f.kind)}</td><td>${esc(f.updated)}</td><td>${f.ok ? '✅' : '⚠️ ' + esc(f.note || '')}</td></tr>`).join('')}</tbody></table>`
-        : '<div class="empty">The folder is empty. Upload the KNPL rule book and data files to it.</div>';
+      const o = await Store.call('kb'); kbLoaded = true; if (o.folderUrl) $('kbOpen').href = o.folderUrl;
+      $('kbList').innerHTML = o.files.length ? `<table><thead><tr><th>File</th><th>Type</th><th>Updated</th><th>AI</th><th></th></tr></thead><tbody>${o.files.map(f => `<tr><td><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.name)}</a></td><td>${esc(f.kind)}</td><td>${esc(f.updated)}</td><td>${f.ok ? '✅' : '⚠️ ' + esc(f.note || '')}</td><td class="nowrap"><button class="btn sm" data-rep="${f.id}">⬆ New version</button> <button class="btn sm" data-rm="${f.id}" data-n="${esc(f.name)}">Remove</button></td></tr>`).join('')}</tbody></table>`
+        : '<div class="empty">The folder is empty. Upload the Rule Book, Presenter Guide and the Decisions Log.</div>';
     } catch (e) { $('kbList').innerHTML = `<div class="empty err">${esc(e.message)}</div>`; }
+  }
+  $('kbRefresh').onclick = refreshKb;
+  const b64 = f => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(f); });
+  async function kbUpload(f, rep) {
+    if (!f) return; if (f.size > 30e6) return toast('File too large (max 30 MB).');
+    $('kbList').insertAdjacentHTML('afterbegin', `<div class="empty"><span class="spin"></span> Uploading ${esc(f.name)}…</div>`);
+    try { await Store.call('kbUpload', { name: f.name, mime: f.type || 'application/octet-stream', b64: await b64(f), replaceId: rep || '' }); toast(rep ? 'New version uploaded – old one kept in "Old rule versions".' : 'Uploaded ✓', 4000); }
+    catch (e) { toast(e.message, 5000); }
+    refreshKb();
+  }
+  $('kbFile').onchange = e => { kbUpload(e.target.files[0]); e.target.value = ''; };
+  $('kbReplaceFile').onchange = e => { kbUpload(e.target.files[0], replaceId); e.target.value = ''; };
+  $('kbList').onclick = async e => {
+    const r = e.target.closest('[data-rep]'), d = e.target.closest('[data-rm]');
+    if (r) { replaceId = r.dataset.rep; $('kbReplaceFile').click(); }
+    if (d && confirm(`Remove "${d.dataset.n}" from the AI's sources? (It is kept in "Old rule versions".)`)) { try { await Store.call('kbRemove', { id: d.dataset.rm }); } catch (err) { toast(err.message); } refreshKb(); }
+  };
+  $('logAdd').onclick = async () => {
+    const decision = $('logDecision').value.trim(); if (decision.length < 5) return toast('Write the decision.');
+    $('logMsg').innerHTML = '<span class="spin"></span> Adding…';
+    try { const o = await Store.call('logAdd', { topic: $('logTopic').value, decision, why: $('logWhy').value, by: $('logBy').value || meRole() }); $('logMsg').innerHTML = `Added ✓ <a href="${esc(o.url)}" target="_blank" rel="noopener">Open log</a>`; $('logDecision').value = ''; $('logWhy').value = ''; }
+    catch (e) { $('logMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
   };
 
-  /* ---------- settings ---------- */
-  function renderSettings() { const s = S().settings; $('sPresenter').value = s.presenter || ''; $('sBrand').value = s.brand || ''; $('sCc').value = s.cc || '91'; $('sUrl').value = Store.conn.url || ''; $('sKey').value = Store.conn.key || ''; }
-  $('sSave').onclick = () => { Object.assign(S().settings, { presenter: $('sPresenter').value.trim(), brand: $('sBrand').value.trim() || 'KNPL · Kerala Namboodiris Premier League', cc: $('sCc').value.trim() || '91' }); Store.save(); toast('Saved.'); };
-  $('sConnect').onclick = async () => { Store.setConn({ url: $('sUrl').value.trim(), key: $('sKey').value.trim() }); $('sMsg').textContent = 'Connecting…'; try { await Store.call('ping'); $('sMsg').innerHTML = '<span class="ok">Connected.</span>'; await Store.pull(); await Store.push(); } catch (e) { $('sMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; } };
+  /* ================= SETTINGS ================= */
+  function renderSettings() { const s = S().settings; $('sPresenter').value = s.presenter || ''; $('sHeading').value = s.heading || ''; $('sBrand').value = s.brand || ''; $('sCc').value = s.cc || '91'; $('sSecret').value = s.secret || ''; $('sUrl').value = Store.conn.url || ''; $('sKey').value = Store.conn.key || ''; }
+  $('sSave').onclick = () => { Object.assign(S().settings, { presenter: $('sPresenter').value.trim(), heading: $('sHeading').value.trim(), brand: $('sBrand').value.trim() || 'KNPL · Kerala Namboodiris Premier League', cc: $('sCc').value.trim() || '91' }); Store.save(); toast('Saved.'); };
+  $('sSecretSave').onclick = () => { S().settings.secret = $('sSecret').value.trim(); Store.save(); toast('Saved – the AI will never reveal these.'); };
+  $('sConnect').onclick = async () => { Store.setConn({ url: $('sUrl').value.trim(), key: $('sKey').value.trim() }); $('sMsg').textContent = 'Connecting…'; try { const o = await Store.call('ping'); $('sMsg').innerHTML = `<span class="ok">Connected – ${esc(o.account)}${o.ai ? ' · AI ready' : ' · AI key missing'}</span>`; await Store.pull(); await Store.push(); loadContacts(); } catch (e) { $('sMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; } };
   $('sTest').onclick = async () => { try { const o = await Store.call('ping'); $('sMsg').innerHTML = `<span class="ok">OK – ${esc(o.account)}${o.ai ? ' · AI ready' : ' · AI key missing'}</span>`; } catch (e) { $('sMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; } };
+  $('sModLink').onclick = () => {
+    if (!Store.conn.url || !Store.conn.key) return toast('Connect the backend first.');
+    const link = base() + 'index.html#mod=' + btoa(JSON.stringify({ u: Store.conn.url, k: Store.conn.key }));
+    navigator.clipboard.writeText(link); toast('Moderator link copied – send it privately to the moderator only.', 5000);
+  };
   $('sExport').onclick = () => Docs.download(new Blob([JSON.stringify(S(), null, 1)], { type: 'application/json' }), `knpl-meeting-desk-backup-${today()}.json`);
   $('sImport').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if (confirm('Replace all data with this backup?')) { Store.replace(d); ensure(); show('meetings'); } } catch (err) { toast('Not a valid backup.'); } }; r.readAsText(f); };
 
-  /* ---------- boot ---------- */
+  /* ================= BOOT ================= */
   (async () => {
-    await Store.init(); ensure();
-    Store.onRemote(() => { ensure(); renderMeetings(); if (cur) renderLive(); });
+    const hm = location.hash.match(/mod=([^&]+)/);
+    if (hm) { try { const o = JSON.parse(atob(decodeURIComponent(hm[1]))); Store.setConn({ url: o.u, key: o.k }); localStorage.setItem('knpl.md.me', 'Moderator'); $('meRole').value = 'Moderator'; } catch (e) {} history.replaceState(null, '', location.pathname); }
+    await Store.init(); ensure(); loadContacts();
+    Store.onRemote(() => { ensure(); const v = document.body.dataset.view; if (v === 'meetings') renderMeetings(); if (v === 'live' && cur) renderLive(); });
+    setInterval(() => { if (Date.now() - lastTyping > 8000 && !document.querySelector('dialog[open]') && !document.hidden) Store.pull(); }, 25000);
     let v = 'meetings'; try { v = sessionStorage.getItem('knpl.md.view') || 'meetings'; } catch (e) {}
     show(v === 'live' ? 'meetings' : v);
+    if (hm) toast('Welcome, moderator – you have the same controls as the presenter.', 5000);
   })();
 })();
