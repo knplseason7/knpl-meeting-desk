@@ -20,7 +20,7 @@ const Store = (() => {
 
   function loadLocal() {
     try { const d = JSON.parse(localStorage.getItem(LS_DATA)); if (d) state = Object.assign(blank(), d); } catch (e) {}
-    try { const c = JSON.parse(localStorage.getItem(LS_CONN)); if (c) conn = c; } catch (e) {}
+    try { const c = JSON.parse(sessionStorage.getItem('knpl.md.ptconn') || localStorage.getItem(LS_CONN)); if (c) conn = c; } catch (e) {}
     if (!conn.url && window.TD_BACKEND) conn.url = window.TD_BACKEND;
     if (window.TD_DEMO) conn = { url: 'demo', key: 'demo' };
   }
@@ -35,7 +35,7 @@ const Store = (() => {
     const res = await fetch(conn.url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // simple request: no CORS preflight
-      body: JSON.stringify(Object.assign({ action, key: conn.key, code: conn.code || '' }, payload))
+      body: JSON.stringify(Object.assign({ action, key: conn.key, code: conn.code || '', ptok: conn.ptok || '' }, payload))
     });
     let out; try { out = await res.json(); } catch (e) { throw new Error('The Apps Script did not answer properly – check the Web App URL and that it is deployed for "Anyone".'); }
     if (!out.ok) throw new Error(out.error || 'Request failed');
@@ -60,6 +60,7 @@ const Store = (() => {
 
   async function push() {
     if (!conn.url) return;
+    if (window.KNPL_PUSH) { setBadge('busy', 'Saving…'); try { await window.KNPL_PUSH(); setBadge('ok', 'Saved'); } catch (e) { setBadge('bad', 'Not saved'); } return; }
     setBadge('busy', 'Saving…');
     try { await call('save', { data: state }); setBadge('ok', 'Saved to Sheet'); }
     catch (e) { setBadge('bad', 'Not saved'); console.warn(e); }
@@ -76,7 +77,7 @@ const Store = (() => {
   return {
     get s() { return state; },
     get conn() { return conn; },
-    setConn(c) { conn = c; localStorage.setItem(LS_CONN, JSON.stringify(c)); },
+    setConn(c, sessionOnly) { conn = c; if (sessionOnly) sessionStorage.setItem('knpl.md.ptconn', JSON.stringify(c)); else localStorage.setItem(LS_CONN, JSON.stringify(c)); },
     init() { loadLocal(); setBadge('', conn.url ? 'Connecting…' : 'Local only'); return pull(); },
     onRemote(f) { listeners.push(f); },
     replace(d) { state = Object.assign(blank(), d); save(); },

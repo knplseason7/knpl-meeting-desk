@@ -39,8 +39,10 @@ function setup() {
 function doGet() { return ContentService.createTextOutput('KNPL Meeting Desk backend is running.'); }
 
 /* presenters sign in with a code and may only use these */
-const CODE_OK = ['ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'ask', 'mom', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide', 'codeMe'];
-const PRESENTER = ['codes', 'codeSave', 'codeMe', 'ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
+const CODE_OK = ['ping', 'load', 'save', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'ask', 'mom', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide', 'codeMe', 'presenterSet'];
+/* the presenter the moderator picks gets a one-meeting pass (no code needed) */
+const PT_OK = ['ping', 'load', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'upload', 'ask', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'ptMe'];
+const PRESENTER = ['codes', 'codeSave', 'codeMe', 'presenterSet', 'saveMeeting', 'ptMe', 'ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
   'logAdd', 'syncPhotos', 'contacts', 'contactsSave', 'contactDelete', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide'];
 function doPost(e) {
   let req = {};
@@ -49,10 +51,11 @@ function doPost(e) {
     if (PRESENTER.indexOf(req.action) >= 0) {
       const key = PropertiesService.getScriptProperties().getProperty('SECRET_KEY');
       if (!key || req.key !== key) {
-        const who = req.code ? codeFind(req.code) : null;
-        if (!who) return out({ ok: false, error: req.code ? 'This presenter code is not valid or has been switched off.' : 'Wrong secret key. Check Settings.' });
-        if (CODE_OK.indexOf(req.action) < 0) return out({ ok: false, error: 'Only the KNPL admin can do this.' });
-        req.by = who.name;
+        const who = req.code ? codeFind(req.code) : null, pt = !who && req.ptok ? ptFind(req.ptok) : null;
+        if (!who && !pt) return out({ ok: false, error: req.code ? 'This moderator code is not valid or has been switched off.' : req.ptok ? 'Your presenter access has ended. The moderator can give it again.' : 'Wrong secret key. Check Settings.' });
+        if (who && CODE_OK.indexOf(req.action) < 0) return out({ ok: false, error: 'Only the KNPL admin can do this.' });
+        if (pt && (PT_OK.indexOf(req.action) < 0 || (req.meetingId && req.meetingId !== pt.mid) || (req.meeting && req.meeting.id !== pt.mid))) return out({ ok: false, error: 'The presenter can only do this for the meeting being presented.' });
+        req.by = who ? who.name : pt.name; req.pt = pt;
       }
     }
     const fn = {
@@ -60,6 +63,9 @@ function doPost(e) {
       codes: () => ({ list: codeList() }),
       codeSave: () => ({ list: codeSave(req) }),
       codeMe: () => ({ me: req.code ? codeFind(req.code) : { name: 'Admin', role: 'Admin' } }),
+      ptMe: () => ({ me: { name: req.pt.name, role: 'Presenter', meetingId: req.pt.mid } }),
+      presenterSet: () => presenterSet(req),
+      saveMeeting: () => { saveMeeting(req.meeting); return {}; },
       load: () => ({ data: loadData() }),
       save: () => { saveData(req.data); return {}; },
       live: () => ({ state: patchLive(req.meetingId, req.patch || {}) }),
@@ -110,15 +116,31 @@ function codeList() { return JSON.parse(PropertiesService.getScriptProperties().
 function codeFind(code) { const c = codeList().find(x => x.code === String(code).trim() && x.active); return c ? { name: c.name, role: c.role, code: c.code } : null; }
 function codeSave(req) {
   let list = codeList();
-  if (req.remove) list = list.filter(x => x.code !== req.remove);
-  else if (req.toggle) list.forEach(x => { if (x.code === req.toggle) x.active = !x.active; });
-  else {
-    const name = String(req.name || '').trim(); if (name.length < 2) throw new Error('Enter the presenter\'s name.');
+  if (req.toggle) list.forEach(x => { if (x.code === req.toggle) x.active = !x.active; });
+  else { // one moderator code for KNPL meetings: making a new one replaces the old
     let code; do { code = String(Math.floor(100000 + Math.random() * 900000)); } while (list.some(x => x.code === code));
-    list.push({ code, name, role: req.role === 'Moderator' ? 'Moderator' : 'Presenter', contactId: req.contactId || '', active: true, created: Date.now() });
+    list = [{ code, name: 'Moderator', role: 'Moderator', active: true, created: Date.now() }];
   }
   PropertiesService.getScriptProperties().setProperty('CODES', JSON.stringify(list));
   return list;
+}
+
+/* ---------- presenter chosen by the moderator during the meeting ---------- */
+function ptFind(tok) {
+  const t = PropertiesService.getScriptProperties().getProperty('pt_' + String(tok).replace(/\W/g, ''));
+  if (!t) return null; const p = JSON.parse(t); return p.exp > Date.now() ? p : null;
+}
+function presenterSet(req) {
+  const props = PropertiesService.getScriptProperties(), mid = req.meetingId; if (!mid) throw new Error('No meeting.');
+  const curTok = props.getProperty('ptcur_' + mid);
+  if (curTok) { const old = ptFind(curTok); props.deleteProperty('pt_' + curTok); props.deleteProperty('ptcur_' + mid); if (old) cput('note_' + mid + '_' + old.dev, { type: 'presenterOff', at: Date.now() }, 7200); }
+  if (req.remove) { patchLive(mid, { presenter: null }); return {}; }
+  const tok = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+  props.setProperty('pt_' + tok, JSON.stringify({ mid, name: String(req.name || 'Presenter').slice(0, 80), contactId: req.contactId || '', dev: req.deviceId || '', exp: Date.now() + 12 * 3600 * 1000 }));
+  props.setProperty('ptcur_' + mid, tok);
+  cput('note_' + mid + '_' + req.deviceId, { type: 'presenter', at: Date.now() }, 7200);
+  patchLive(mid, { presenter: { name: req.name, contactId: req.contactId || '' } });
+  return {};
 }
 
 /* ---------- storage ---------- */
@@ -137,12 +159,26 @@ function loadData() {
   const sh = sheet('_data'); const n = sh.getLastRow(); if (!n) return null;
   const txt = sh.getRange(1, 1, n, 1).getValues().map(r => r[0]).join(''); return txt ? JSON.parse(txt) : null;
 }
-function saveData(data) {
-  locked(() => {
-    const txt = JSON.stringify(data || {}); const chunks = [];
-    for (let i = 0; i < txt.length; i += 45000) chunks.push([txt.slice(i, i + 45000)]);
-    const sh = sheet('_data'); sh.clearContents(); if (chunks.length) sh.getRange(1, 1, chunks.length, 1).setValues(chunks);
-  });
+/* Merge by meeting: the newer copy of each meeting wins (moderator and presenter can work at the same time) */
+function mergeData(old, inc) {
+  if (!old) return inc;
+  const out = Object.assign({}, old, inc);
+  const del = new Set([].concat(old.deleted || [], inc.deleted || [])); out.deleted = [...del].slice(-500);
+  const byId = {}; (old.meetings || []).forEach(m => byId[m.id] = m);
+  (inc.meetings || []).forEach(m => { const o = byId[m.id]; if (!o || (m.u || 0) >= (o.u || 0)) byId[m.id] = m; });
+  out.meetings = Object.values(byId).filter(m => !del.has(m.id));
+  out.updatedAt = Math.max(old.updatedAt || 0, inc.updatedAt || 0);
+  return out;
+}
+function writeData(data) {
+  const txt = JSON.stringify(data || {}); const chunks = [];
+  for (let i = 0; i < txt.length; i += 45000) chunks.push([txt.slice(i, i + 45000)]);
+  const sh = sheet('_data'); sh.clearContents(); if (chunks.length) sh.getRange(1, 1, chunks.length, 1).setValues(chunks);
+}
+function saveData(data) { locked(() => writeData(mergeData(loadData(), data || {}))); }
+function saveMeeting(m) {
+  if (!m || !m.id) throw new Error('No meeting.');
+  locked(() => { const d = loadData() || { meetings: [] }; d.meetings = (d.meetings || []).filter(x => x.id !== m.id).concat([m]); d.updatedAt = Date.now(); writeData(d); });
 }
 const cache = () => CacheService.getScriptCache();
 function cget(k) { const t = cache().get(k); return t ? JSON.parse(t) : null; }
@@ -228,6 +264,8 @@ function mstate(req) {
   if (req.deviceId) {
     const hands = cget('hands_' + id) || []; const h = hands.find(x => x.dev === req.deviceId);
     res.me = { hand: h ? h.state : '', notice: cget('note_' + id + '_' + req.deviceId) };
+    const ptTok = PropertiesService.getScriptProperties().getProperty('ptcur_' + id); const pt = ptTok && ptFind(ptTok);
+    if (pt && pt.dev === req.deviceId) res.me.ptok = ptTok;
     const q = res.state && res.state.quiz;
     if (q) { const r = cget('qa_' + q.id + '_' + req.deviceId); if (r) res.me.quiz = { answers: r.answers, score: q.state === 'closed' ? r.score : null, total: r.total }; }
   }

@@ -68,6 +68,8 @@
       if (s.meet) { $('jMeet').href = s.meet; $('jMeet').classList.remove('hidden'); }
       $('jAgenda').innerHTML = (s.agenda || []).map((a, i) => `<li class="${!s.notStarted && i === s.current ? 'now' : !s.notStarted && i < s.current ? 'done' : ''}">${esc(a)}${!s.notStarted && i === s.current ? ' <span class="live-tag">NOW</span>' : ''}</li>`).join('');
       renderNow(s); renderNotice(s, o.me || {}); renderHand((o.me || {}).hand);
+      const tok = (o.me || {}).ptok; $('jPres').classList.toggle('hidden', !tok);
+      if (tok) $('jPresGo').href = 'index.html?pt=' + encodeURIComponent(tok);
       renderPoll(s.poll, o.results); renderQuiz(s.quiz, (o.me || {}).quiz, o.quizStats);
     } catch (e) { $('jWhen').textContent = e.message; }
   }
@@ -88,6 +90,8 @@
       if (n.type === 'floor') { html = '🎤 <b>Your turn!</b> Unmute your mic in Google Meet and speak.<br><span class="ml">നിങ്ങളുടെ ഊഴം – Google Meet-ൽ മൈക്ക് ഓൺ ചെയ്ത് സംസാരിക്കുക.</span>'; cls = 'go'; }
       if (n.type === 'mute') { html = '🔇 <b>Please mute your mic</b> in Google Meet.<br><span class="ml">ദയവായി Google Meet-ൽ മൈക്ക് മ്യൂട്ട് ചെയ്യുക.</span>'; cls = 'stop'; }
       if (n.type === 'done') { html = '🙏 Thank you! Please mute your mic now.<br><span class="ml">നന്ദി! ഇനി മൈക്ക് മ്യൂട്ട് ചെയ്യുക.</span>'; cls = 'stop'; }
+      if (n.type === 'presenter') { html = '🎤 <b>You are the presenter now!</b> Tap "Open presenter console" below.<br><span class="ml">നിങ്ങളാണ് ഇപ്പോൾ അവതാരകൻ – താഴെയുള്ള ബട്ടൺ അമർത്തുക.</span>'; cls = 'go'; }
+      if (n.type === 'presenterOff') { html = '🙏 Thank you! Your presenter turn has ended.<br><span class="ml">നന്ദി! അവതരണം പൂർത്തിയായി.</span>'; cls = 'stop'; }
       if (n.type === 'unmute') { html = '🎤 You may unmute and speak.<br><span class="ml">മൈക്ക് ഓൺ ചെയ്ത് സംസാരിക്കാം.</span>'; cls = 'go'; }
       if (html && box.dataset.at !== String(n.at) && navigator.vibrate) navigator.vibrate([120, 80, 120]);
       box.dataset.at = n.at;

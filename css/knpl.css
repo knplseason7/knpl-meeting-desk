@@ -409,3 +409,8 @@ body.pmode #nav [data-view=people],body.pmode #nav [data-view=kb],body.pmode #na
 .gate-card,.gate-card *{box-sizing:border-box}
 .gate-card{max-width:calc(100vw - 32px)}
 #gateCode{width:100%}
+body.ptmode #nav [data-view=meetings],body.ptmode #lcFinish,body.ptmode #lcGuide,body.ptmode #lcCheckinWa,body.ptmode #muteAll,body.ptmode #handsClear{display:none !important}
+.pres-pill{display:inline-flex;align-items:center;gap:6px;background:#f0fdf4;border:1px solid #86efac;color:#166534;border-radius:20px;padding:6px 12px;font:700 13px Inter}
+.j-pres{text-align:center;background:linear-gradient(135deg,#f0fdf4,#dcfce7);border:2px solid #16a34a !important}
+.j-pres-i{font-size:40px}
+.j-pres h2{font:800 20px Montserrat;color:#166534;margin:0}

@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/base.css?v=3">
-<link rel="stylesheet" href="css/knpl.css?v=7">
+<link rel="stylesheet" href="css/knpl.css?v=8">
 </head>
 <body class="console">
 
@@ -36,7 +36,7 @@
   <div class="gate-card">
     <img class="gate-logo" src="img/knpl-logo-512.png" alt="KNPL">
     <h1>KNPL Meeting Desk</h1>
-    <p>Enter your presenter code<br><span class="ml">നിങ്ങളുടെ പ്രസന്റർ കോഡ് നൽകുക</span></p>
+    <p>Enter the moderator code<br><span class="ml">മോഡറേറ്റർ കോഡ് നൽകുക</span></p>
     <input id="gateCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••">
     <button class="btn gold big-btn" id="gateGo">Sign in ›</button>
     <p class="err small" id="gateErr"></p>
@@ -69,6 +69,7 @@
           <div class="muted small" id="lcWhen"></div>
         </div>
         <div class="lc-actions">
+          <span class="pres-pill hidden" id="lcPresenter"></span>
           <span class="timer-pill" id="lcTimer">00:00</span>
           <button class="btn gold" id="lcOpenScreen">🖥 Meeting screen</button>
           <button class="btn" id="lcJoinMeet">🎥 Meet</button>
@@ -270,11 +271,10 @@
         <p id="sMsg" class="small"></p>
       </div>
       <div class="card codes-card">
-        <h3>🎟 Presenter codes</h3>
-        <p class="muted small">Give each presenter or moderator a 6-digit code. With it they open this same page and see only a simple dashboard: their meetings, the live console, minutes and guide. No People, Rules or Settings. Switch a code off any time.</p>
-        <div class="row-gap wrap"><input id="cName" list="cNames" placeholder="Presenter's name"><datalist id="cNames"></datalist>
-          <select id="cRole"><option>Presenter</option><option>Moderator</option></select><button class="btn primary" id="cMake">+ Make code</button></div>
+        <h3>🎟 Moderator code</h3>
+        <p class="muted small">One 6-digit code for the moderator. With it they open this same page, create meetings, share them with the attendees and run the meeting. During the meeting the moderator picks the presenter from the people who checked in – the presenter gets the console on their own device, no code needed. Make a new code any time; the old one stops working.</p>
         <div id="cList" class="c-list"></div>
+        <div class="row-gap"><button class="btn primary" id="cMake">🔄 Make a new moderator code</button></div>
       </div>
       <div class="card">
         <h3>Moderator access</h3>
@@ -418,8 +418,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="js/config.js?v=3"></script>
-<script src="js/store.js?v=5"></script>
+<script src="js/store.js?v=6"></script>
 <script src="js/docs.js?v=5"></script>
-<script src="js/console.js?v=5"></script>
+<script src="js/console.js?v=6"></script>
 </body>
 </html>
