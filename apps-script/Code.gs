@@ -493,15 +493,30 @@ function logAdd(req) {
 /* ---------- AI ---------- */
 function aiKey() { return PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY'); }
 function aiModel() { return PropertiesService.getScriptProperties().getProperty('GEMINI_MODEL') || DEFAULT_MODEL; }
+/* Calls Gemini; if the model is busy ("high demand"), waits and retries, then falls back to other models */
+const FALLBACK_MODELS = ['gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'];
 function gemini(parts, asJson) {
   const key = aiKey(); if (!key) throw new Error('AI key missing: add GEMINI_API_KEY in Apps Script → Project Settings → Script properties.');
   const body = { contents: [{ role: 'user', parts }] }; if (asJson) body.generationConfig = { responseMimeType: 'application/json' };
-  const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + aiModel() + ':generateContent', { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body), muteHttpExceptions: true });
-  const j = JSON.parse(r.getContentText() || '{}');
-  if (r.getResponseCode() !== 200) throw new Error('AI error: ' + ((j.error && j.error.message) || r.getResponseCode()));
-  const c = (j.candidates || [])[0]; const txt = c && c.content && (c.content.parts || []).map(p => p.text || '').join('');
-  if (!txt) throw new Error('AI returned no text. Try again.');
-  return asJson ? JSON.parse(txt.replace(/^```json\s*|```\s*$/g, '')) : txt.replace(/^```(markdown)?\s*|```\s*$/g, '').trim();
+  const models = [aiModel()].concat(FALLBACK_MODELS.filter(m => m !== aiModel()));
+  let lastErr = '';
+  for (let mi = 0; mi < models.length; mi++) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[mi] + ':generateContent', { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body), muteHttpExceptions: true });
+      const code = r.getResponseCode(); let j = {}; try { j = JSON.parse(r.getContentText() || '{}'); } catch (e) {}
+      if (code === 200) {
+        const c = (j.candidates || [])[0]; const txt = c && c.content && (c.content.parts || []).map(p => p.text || '').join('');
+        if (!txt) { lastErr = 'AI returned no text.'; break; }
+        return asJson ? JSON.parse(txt.replace(/^```json\s*|```\s*$/g, '')) : txt.replace(/^```(markdown)?\s*|```\s*$/g, '').trim();
+      }
+      lastErr = (j.error && j.error.message) || ('HTTP ' + code);
+      const busy = code === 429 || code >= 500 || /demand|overload|unavailable|try again/i.test(lastErr);
+      if (code === 400 && !/model/i.test(lastErr)) throw new Error('AI error: ' + lastErr);
+      if (!busy) break;                       // model not found / not allowed → try the next model
+      if (attempt === 0) Utilities.sleep(2500);
+    }
+  }
+  throw new Error('AI is busy right now (' + lastErr + '). Please try again in a minute.');
 }
 function pdfPart(f) {
   const cache = CacheService.getScriptCache(), ck = 'gf_' + f.getId() + '_' + f.getLastUpdated().getTime(); let uri = cache.get(ck);
