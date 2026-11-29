@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KNPL Meeting – Check in</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/base.css?v=1">
+<link rel="stylesheet" href="css/knpl.css?v=1">
+</head>
+<body class="join">
+<header class="j-head"><div class="knpl-mark">KNPL</div><div><div class="j-brand">Kerala Namboodiris Premier League</div><div class="j-title" id="jTitle">Meeting</div></div></header>
+<main class="j-main">
+  <div class="card j-card" id="jInfo"><div class="muted small" id="jWhen">Loading meeting…</div></div>
+
+  <div class="card j-card" id="jForm">
+    <h2>Check in</h2>
+    <p class="muted small">Mark your attendance for this meeting.<br>ഈ മീറ്റിംഗിനുള്ള ഹാജർ രേഖപ്പെടുത്തുക.</p>
+    <label>Your name<input id="fName" autocomplete="name" placeholder="Full name"></label>
+    <label>You are<select id="fRole"></select></label>
+    <label id="fTeamL">Team<select id="fTeam"></select></label>
+    <button class="btn gold big-btn" id="fGo">✅ Check in</button>
+    <p class="err small" id="fErr"></p>
+  </div>
+
+  <div class="card j-card hidden" id="jDone">
+    <div class="j-ok">✅</div>
+    <h2 id="jHello">You're checked in</h2>
+    <p class="muted small">Keep this page open – polls will appear here.<br>ഈ പേജ് തുറന്നിടുക – പോളുകൾ ഇവിടെ കാണാം.</p>
+    <a class="btn primary big-btn hidden" id="jMeet" target="_blank" rel="noopener">🎥 Join Google Meet</a>
+  </div>
+
+  <div class="card j-card hidden" id="jPoll">
+    <div class="k-eyebrow" id="jPollState">Live poll</div>
+    <h2 id="jPollQ"></h2>
+    <div id="jOpts" class="j-opts"></div>
+    <p class="small muted" id="jPollMsg"></p>
+  </div>
+
+  <div class="card j-card" id="jAgendaCard"><h3>Agenda</h3><ol id="jAgenda" class="j-agenda"></ol></div>
+</main>
+<p class="love">Team KNPL · Making the Impossible a Reality</p>
+<div id="toast" class="toast"></div>
+<script src="js/config.js?v=1"></script>
+<script src="js/join.js?v=1"></script>
+</body>
+</html>
