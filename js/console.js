@@ -31,6 +31,7 @@
     s.settings = Object.assign({ brand: 'KNPL · Kerala Namboodiris Premier League', presenter: '', heading: 'KNPL-7 Playbook Series', cc: '91', secret: window.KNPL_SECRET_DEFAULT || '' }, s.settings);
   }
   const mt = id => S().meetings.find(m => m.id === id);
+  const fixedMod = () => S().settings && S().settings.moderatorId ? S().contacts.find(c => c.id === S().settings.moderatorId) : null;
   const contact = id => S().contacts.find(c => c.id === id);
   let cur = null;
   const chan = 'BroadcastChannel' in window ? new BroadcastChannel('knpl-md') : null;
@@ -102,9 +103,10 @@
   $('agAddRow').onclick = () => agRow();
   function openMeeting(id) {
     editing = id ? mt(id) : null;
-    const m = editing || { heading: S().settings.heading, type: 'Franchise Owners', date: today(), time: '20:30', dur: 60, presenter: ME && ME.role === 'Presenter' ? ME.name : S().settings.presenter, moderator: ME && ME.role === 'Moderator' ? ME.name : '', agenda: [{ t: 'Welcome & opening remarks' }] };
+    const m = editing || { heading: S().settings.heading, type: 'Franchise Owners', date: today(), time: '20:30', dur: 60, presenter: ME && ME.role === 'Presenter' ? ME.name : S().settings.presenter, moderator: fixedMod() ? fixedMod().name : ME && ME.role === 'Moderator' ? ME.name : '', agenda: [{ t: 'Welcome & opening remarks' }] };
     ['heading', 'title', 'subheading', 'type', 'presenter', 'moderator', 'date', 'time', 'dur', 'meet'].forEach(k => mForm[k].value = m[k] ?? '');
     $('agRows').innerHTML = ''; (m.agenda || []).forEach(agRow); if (!(m.agenda || []).length) agRow();
+    if (fixedMod()) { mForm.moderator.value = fixedMod().name; } mForm.moderator.readOnly = !!fixedMod(); mForm.moderator.title = fixedMod() ? 'Fixed in Settings → Moderator for all meetings' : '';
     $('mDlgTitle').textContent = id ? 'Edit meeting / change timing' : 'New meeting'; $('mDelete').classList.toggle('hidden', !id || pmode());
     mDlg.showModal();
   }
@@ -334,6 +336,9 @@
   function openLive(id) {
     cur = id; const m = mt(id); if (!m.startedAt || m.date !== today()) m.startedAt = Date.now(); m.current = m.current || 0; Store.save();
     show('live'); pushLive(); sendScene('welcome');
+    const fm = fixedMod();
+    if (fm && !PT && Store.conn.url) { if (m.moderator !== fm.name) { m.moderator = fm.name; Store.save(); }
+      Store.call('modCheckin', { meetingId: id, contactId: fm.id }).then(o => { remoteAtt = o.list || remoteAtt; renderAtt(); toast(`🛡 ${first(fm.name)} marked present as moderator${fm.team ? ' · ' + fm.team : ''}.`, 4000); }).catch(e => toast(e.message, 4000)); }
   }
   function renderLive() {
     const m = cur && mt(cur);
@@ -655,12 +660,23 @@
     if (b.dataset.app) approveIds([b.dataset.app]);
     if (b.dataset.deny && confirm('Do not admit this person to the meeting?')) approveIds([b.dataset.deny], 'denied');
   };
+  function teamAttendance(ppl) {
+    const byTeam = {}; KNPL_TEAMS.forEach(t => byTeam[t] = []);
+    ppl.forEach(p => { if (p.team && byTeam[p.team]) byTeam[p.team].push(p); });
+    return byTeam;
+  }
+  function renderTeams(ppl) {
+    const bt = teamAttendance(ppl), have = KNPL_TEAMS.filter(t => bt[t].length), miss = KNPL_TEAMS.filter(t => !bt[t].length);
+    $('teamAttSum').innerHTML = `🛡 Teams represented: <b>${have.length} of ${KNPL_TEAMS.length}</b>${miss.length ? ` · <span class="pend">${miss.length} not yet</span>` : ' ✅'}`;
+    $('teamAttList').innerHTML = KNPL_TEAMS.map(t => `<div class="tm-row ${bt[t].length ? 'ok' : 'no'}"><span>${bt[t].length ? '✅' : '⏳'} <b>${esc(t)}</b></span><small>${bt[t].map(p => esc(first(p.name)) + (p.isMod ? ' (moderator)' : '')).join(', ') || 'no one yet'}</small></div>`).join('');
+  }
   function renderAtt() {
-    const m = cur && mt(cur); if (!m) return; renderWaiting(); const a = attendance(m);
+    const m = cur && mt(cur); if (!m) return; renderWaiting(); const a = attendance(m); const fm = fixedMod(); a.present.forEach(p => p.isMod = !!(fm && p.contactId === fm.id)); renderTeams(a.present);
     $('attCount').textContent = a.present.length; $('attN').textContent = a.present.length || '';
     $('attSummary').innerHTML = (m.invitees || []).length ? `✅ ${a.present.length} present · ⏳ ${a.absent.length} of ${(m.invitees || []).length} invited not yet here` : 'No invite list – use 📲 Share to choose invitees, so absentees can be tracked.';
-    $('attList').innerHTML = a.present.length ? a.present.map(p => `<div class="att-p">${av(contact(p.contactId) || p, 'sm')}<span class="grow"><b>${esc(p.name)}</b><small class="muted"> ${ICON[p.role] || ''} ${esc(p.role || '')}${p.team ? ' · ' + esc(p.team) : ''}${p.manual ? ' · marked' : ''}</small></span>
-        ${p.dev ? `<span class="att-act">${PT ? '' : curPresenter && curPresenter.contactId === p.contactId ? '<span class="badge present">🎤 Presenter</span>' : `<button class="btn sm" data-apres="${esc(p.dev)}" data-cid="${esc(p.contactId)}" data-n="${esc(p.name)}" title="Make presenter">🎤 Presenter</button>`}<button class="btn sm" data-afloor="${esc(p.dev)}" title="Invite to speak">🎤</button><button class="btn sm" data-amute="${esc(p.dev)}" title="Ask to mute">🔇</button></span>` : ''}</div>`).join('')
+    a.present.sort((x, y) => (y.isMod ? 1 : 0) - (x.isMod ? 1 : 0));
+    $('attList').innerHTML = a.present.length ? a.present.map(p => `<div class="att-p ${p.isMod ? 'is-mod' : ''}">${av(contact(p.contactId) || p, 'sm')}<span class="grow"><b>${esc(p.name)}</b>${p.isMod ? ' <span class="badge mod">🛡 Moderator</span>' : ''}<small class="muted"> ${ICON[p.role] || ''} ${esc(p.role || '')}${p.team ? ' · ' + esc(p.team) : ''}${p.manual ? ' · marked' : ''}</small></span>
+        ${p.dev && !p.isMod ? `<span class="att-act">${PT ? '' : curPresenter && curPresenter.contactId === p.contactId ? '<span class="badge present">🎤 Presenter</span>' : `<button class="btn sm" data-apres="${esc(p.dev)}" data-cid="${esc(p.contactId)}" data-n="${esc(p.name)}" title="Make presenter">🎤 Presenter</button>`}<button class="btn sm" data-afloor="${esc(p.dev)}" title="Invite to speak">🎤</button><button class="btn sm" data-amute="${esc(p.dev)}" title="Ask to mute">🔇</button></span>` : ''}</div>`).join('')
       + (a.absent.length ? `<details class="att-abs"><summary>Not yet here (${a.absent.length})</summary>${a.absent.map(c => `<div class="att-p muted"><span>${esc(c.name)} <small>${esc(c.role)}</small></span><button class="btn sm" data-remind="${c.id}" title="Send reminder">🔔</button></div>`).join('')}</details>` : '')
       : '<p class="muted small">No one has been let in yet.</p>';
   }
@@ -690,7 +706,10 @@
   function momText(m) {
     const a = attendance(m), L = [];
     L.push(`# Minutes of Meeting – ${m.title}`, [m.heading, m.subheading].filter(Boolean).join(' · '), `Date: ${fmtD(m.date)} · Time: ${fmtT(m.time)} · Meeting for: ${m.type}`, `Presenter: ${m.presenter || S().settings.presenter || '–'}${m.moderator ? ' · Moderator: ' + m.moderator : ''}`, '');
-    L.push(`## Attendance – present (${a.present.length})`); a.present.forEach(p => L.push(`- ${p.name}${p.role ? ' – ' + p.role : ''}${p.team ? ' (' + p.team + ')' : ''}`));
+    const fm = fixedMod();
+    L.push(`## Attendance – present (${a.present.length})`); a.present.forEach(p => L.push(`- ${p.name}${fm && p.contactId === fm.id ? ' – Moderator;' : ' –'} ${p.role || ''}${p.team ? ' (' + p.team + ')' : ''}`));
+    const bt = teamAttendance(a.present), miss = KNPL_TEAMS.filter(t => !bt[t].length);
+    L.push('', `## Teams represented (${KNPL_TEAMS.length - miss.length} of ${KNPL_TEAMS.length})`); KNPL_TEAMS.filter(t => bt[t].length).forEach(t => L.push(`- ${t}: ${bt[t].map(p => p.name).join(', ')}`)); if (miss.length) L.push(`- Not represented: ${miss.join(', ')}`);
     if (a.absent.length) { L.push('', `## Invited but absent (${a.absent.length})`); a.absent.forEach(c => L.push(`- ${c.name} – ${c.role}`)); }
     L.push('', '## Agenda & discussion');
     (m.agenda || []).forEach((g, i) => {
@@ -807,8 +826,9 @@
   };
 
   /* ================= SETTINGS ================= */
-  function renderSettings() { renderCodes(); const s = S().settings; $('sPresenter').value = s.presenter || ''; $('sHeading').value = s.heading || ''; $('sBrand').value = s.brand || ''; $('sCc').value = s.cc || '91'; $('sSecret').value = s.secret || ''; $('sUrl').value = Store.conn.url || ''; $('sKey').value = Store.conn.key || ''; }
-  $('sSave').onclick = () => { Object.assign(S().settings, { presenter: $('sPresenter').value.trim(), heading: $('sHeading').value.trim(), brand: $('sBrand').value.trim() || 'KNPL · Kerala Namboodiris Premier League', cc: $('sCc').value.trim() || '91' }); Store.save(); toast('Saved.'); };
+  function renderSettings() { renderCodes(); const s = S().settings;
+    $('sModerator').innerHTML = '<option value="">– choose –</option>' + S().contacts.slice().sort((a, b) => a.name.localeCompare(b.name)).map(c => `<option value="${c.id}" ${c.id === s.moderatorId ? 'selected' : ''}>${esc(c.name)} · ${esc(c.role)}${c.team ? ' · ' + esc(c.team) : ''}</option>`).join(''); $('sPresenter').value = s.presenter || ''; $('sHeading').value = s.heading || ''; $('sBrand').value = s.brand || ''; $('sCc').value = s.cc || '91'; $('sSecret').value = s.secret || ''; $('sUrl').value = Store.conn.url || ''; $('sKey').value = Store.conn.key || ''; }
+  $('sSave').onclick = () => { Object.assign(S().settings, { moderatorId: $('sModerator').value, presenter: $('sPresenter').value.trim(), heading: $('sHeading').value.trim(), brand: $('sBrand').value.trim() || 'KNPL · Kerala Namboodiris Premier League', cc: $('sCc').value.trim() || '91' }); Store.save(); toast('Saved.'); };
   $('sSecretSave').onclick = () => { S().settings.secret = $('sSecret').value.trim(); Store.save(); toast('Saved – the AI will never reveal these.'); };
   $('sConnect').onclick = async () => { Store.setConn({ url: $('sUrl').value.trim(), key: $('sKey').value.trim() }); $('sMsg').textContent = 'Connecting…'; try { const o = await Store.call('ping'); $('sMsg').innerHTML = `<span class="ok">Connected – ${esc(o.account)}${o.ai ? ' · AI ready' : ' · AI key missing'}</span>`; await Store.pull(); await Store.push(); loadContacts(); } catch (e) { $('sMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; } };
   $('sTest').onclick = async () => { try { const o = await Store.call('ping'); $('sMsg').innerHTML = `<span class="ok">OK – ${esc(o.account)}${o.ai ? ' · AI ready' : ' · AI key missing'}</span>`; } catch (e) { $('sMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; } };

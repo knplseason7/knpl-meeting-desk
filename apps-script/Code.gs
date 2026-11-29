@@ -39,10 +39,10 @@ function setup() {
 function doGet() { return ContentService.createTextOutput('KNPL Meeting Desk backend is running.'); }
 
 /* presenters sign in with a code and may only use these */
-const CODE_OK = ['approve', 'ping', 'load', 'save', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'ask', 'mom', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide', 'codeMe', 'presenterSet'];
+const CODE_OK = ['modCheckin', 'approve', 'ping', 'load', 'save', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'ask', 'mom', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide', 'codeMe', 'presenterSet'];
 /* the presenter the moderator picks gets a one-meeting pass (no code needed) */
 const PT_OK = ['ping', 'load', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'upload', 'ask', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'ptMe'];
-const PRESENTER = ['approve', 'codes', 'codeSave', 'codeMe', 'presenterSet', 'saveMeeting', 'ptMe', 'ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
+const PRESENTER = ['modCheckin', 'approve', 'codes', 'codeSave', 'codeMe', 'presenterSet', 'saveMeeting', 'ptMe', 'ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
   'logAdd', 'syncPhotos', 'contacts', 'contactsSave', 'contactDelete', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide'];
 function doPost(e) {
   let req = {};
@@ -66,6 +66,7 @@ function doPost(e) {
       ptMe: () => ({ me: { name: req.pt.name, role: 'Presenter', meetingId: req.pt.mid } }),
       presenterSet: () => presenterSet(req),
       approve: () => approve(req),
+      modCheckin: () => modCheckin(req),
       saveMeeting: () => { saveMeeting(req.meeting); return {}; },
       load: () => ({ data: loadData() }),
       save: () => { saveData(req.data); return {}; },
@@ -364,6 +365,18 @@ function checkin(req) {
   });
   cput('st_' + req.meetingId + '_' + req.deviceId, status);
   return { contact: pub(c), status };
+}
+/* the moderator is marked present (and let in) as soon as the moderator console opens the meeting */
+function modCheckin(req) {
+  const c = findContact(req.contactId, null); if (!c) throw new Error('Moderator not found in People.');
+  const dev = 'moderator-console';
+  locked(() => {
+    const sh = headed('Checkins'); const data = rows('Checkins');
+    const i = data.findIndex(r => r[0] === req.meetingId && String(r[1]) === c.id);
+    if (i >= 0) { sh.getRange(i + 2, 9).setValue('approved'); return; }
+    sh.appendRow([req.meetingId, c.id, c.name, c.role, c.team || '', c.whatsapp, dev, new Date(), 'approved', c.email || '']);
+  });
+  return { list: listCheckins(req.meetingId) };
 }
 /* moderator lets people in (or not). Approved mail IDs are added to the Calendar event, so Meet lets them in without asking. */
 function approve(req) {

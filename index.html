@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/base.css?v=3">
-<link rel="stylesheet" href="css/knpl.css?v=11">
+<link rel="stylesheet" href="css/knpl.css?v=13">
 </head>
 <body class="console">
 
@@ -180,6 +180,7 @@
             <div id="waitBox" class="wait-box"></div>
             <div class="card-h"><h3>🧑‍🤝‍🧑 In the meeting <span id="attCount" class="badge present">0</span></h3><div class="row-gap"><button class="btn sm" id="muteAll2">🔇 Mute all</button><button class="btn sm" id="attAdd">+ Mark present</button></div></div>
             <div id="attSummary" class="small muted"></div>
+            <details class="team-att" id="teamAtt"><summary id="teamAttSum">Teams represented</summary><div id="teamAttList"></div></details>
             <div id="attList" class="att-list"></div>
           </div>
         </div>
@@ -252,6 +253,8 @@
       <div class="card">
         <h3>Presenter</h3>
         <label>Your name<input id="sPresenter"></label>
+        <label>Moderator for all meetings<select id="sModerator"></select></label>
+        <p class="muted small">The moderator is filled in on every meeting and is marked present – with their team – as soon as the meeting console is opened.</p>
         <label>Default heading on screen<input id="sHeading" placeholder="KNPL-7 Playbook Series"></label>
         <label>Heading on PDFs<input id="sBrand"></label>
         <label>WhatsApp country code<input id="sCc" placeholder="91"></label>
@@ -421,6 +424,6 @@
 <script src="js/config.js?v=3"></script>
 <script src="js/store.js?v=6"></script>
 <script src="js/docs.js?v=5"></script>
-<script src="js/console.js?v=9"></script>
+<script src="js/console.js?v=11"></script>
 </body>
 </html>
