@@ -203,3 +203,9 @@ body.ptmode #lcSummary{display:none!important}
 .qs-act{display:flex;flex-wrap:wrap;gap:6px}
 .qs-badge{font-size:11px;font-weight:700;border-radius:10px;padding:2px 8px}
 .qs-badge.answered{background:#dcefe3;color:#24563d}.qs-badge.revert{background:#f3e3c7;color:#7a5520}.qs-badge.new{background:#e4ebf5;color:#1d2f4a}
+.kr-b.kr-endall{background:#7e2f2a;box-shadow:inset 0 0 0 2px #d58a82;min-width:84px}
+.kr-b.kr-endall:hover{background:#933a33}
+@media (max-width:420px){.kr-admin .kr-b.kr-endall span{display:inline;font-size:9.5px}}
+.kr-pop-c{max-width:420px}
+.kr-pop-c .btn.danger{background:#b3473f;color:#fff;border:0;font-weight:700;padding:11px}
+.kr-pop-c .btn.danger:hover{background:#9e3d36}

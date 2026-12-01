@@ -50,6 +50,7 @@ window.KRoom = (() => {
         <button class="kr-b" data-a="people" title="People">${svg('people')}<span>${lab('People')}</span><b class="kr-dot hidden"></b></button>
         ${ctl() ? `<button class="kr-b" data-a="muteall" title="Mute for everyone">${svg('muteAll')}<span>${lab('Mute all')}</span></button>` : ''}
         <button class="kr-b kr-leave" data-a="leave" title="Leave call">${svg('end')}<span>${lab('Leave')}</span></button>
+        ${opt.admin ? `<button class="kr-b kr-endall" data-a="endask" title="End call for everyone">${svg('end')}<span>${lab('End for all', 'End all')}</span></button>` : ''}
       </div>
       <div class="kr-pop hidden"></div>
       <div class="kr-audio" aria-hidden="true"></div>
@@ -111,6 +112,7 @@ window.KRoom = (() => {
       const p = q('.kr-pop'); p.innerHTML = `<div class="kr-pop-c"><b>Leave the meeting?</b><button class="btn" data-a="leaveme">Just leave the call</button><button class="btn danger" data-a="endall">📞 End call for everyone</button><button class="btn ghost" data-a="popclose">Cancel</button></div>`; p.classList.remove('hidden');
     }
     if (a === 'cc') { ccMenu(); return; }
+    if (a === 'endask') { const p = q('.kr-pop'); p.innerHTML = `<div class="kr-pop-c"><b>📞 End the call for everyone?</b><small style="color:#64748b">Everyone leaves the meeting room and sees "The meeting has ended". The meeting and all its details stay saved – you can still make the minutes and the summary.</small><button class="btn danger" data-a="endall">End call for everyone</button><button class="btn ghost" data-a="popclose">Cancel</button></div>`; p.classList.remove('hidden'); return; }
     if (a === 'popclose') q('.kr-pop').classList.add('hidden');
     if (a === 'leaveme') { q('.kr-pop').classList.add('hidden'); leave(); }
     if (a === 'endall') { q('.kr-pop').classList.add('hidden'); endForAll(); }

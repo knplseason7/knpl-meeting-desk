@@ -133,7 +133,9 @@
       openShare(m, 'update', true);
     } else toast(editing ? 'Meeting saved.' : 'Meeting created. Next: 📲 Share the invitation.', 4500);
   };
-  $('mDelete').onclick = () => { if (!editing || !confirm('Delete this meeting, its minutes and quiz?')) return; (S().deleted = S().deleted || []).push(editing.id); S().meetings = S().meetings.filter(m => m !== editing); if (cur === editing.id) cur = null; Store.save(); mDlg.close(); renderMeetings(); };
+  $('mDelete').onclick = () => { if (!editing) return;
+    if (!confirm(`⚠️ Delete "${editing.title}"?\n\nThis PERMANENTLY deletes all details of this meeting from the Meeting Desk:\n• agenda, notes, decisions and action items\n• minutes (MoM) and meeting summary\n• polls, quiz and their results\n• questions and answers shown\n\nThis cannot be undone.\nTo just finish a meeting, use "End call for everyone" in the meeting room instead – nothing is deleted.`)) return;
+    if ((prompt('To confirm, type DELETE') || '').trim().toUpperCase() !== 'DELETE') { toast('Not deleted.'); return; } (S().deleted = S().deleted || []).push(editing.id); S().meetings = S().meetings.filter(m => m !== editing); if (cur === editing.id) cur = null; Store.save(); mDlg.close(); renderMeetings(); };
 
   async function createMeet(m) {
     if (!Store.conn.url) { window.open('https://meet.google.com/new', '_blank', 'noopener'); const u = prompt('A new Google Meet opened. Paste its link here:'); if (u && /meet\.google\.com\//.test(u)) { m.meet = u.trim(); Store.save(); } return; }
