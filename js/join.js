@@ -99,10 +99,11 @@
     KRoom.mount($('jRoom'), { title: (last && last.state && last.state.title) || 'KNPL Meeting', name: me.name, toast,
       info: uid => roster[uid] || (String(uid) === String(me.id) ? me : {}),
       onHand: up => api('hand', up ? { up: true, q: '', name: me.name, role: me.role, team: me.team } : { up: false }).catch(() => {}),
+      ask: text => api('askQ', { text }),
       translate: (text, from) => api('cc', { text, from, name: me.name }),
       onSync: () => setTimeout(refresh, Math.floor(Math.random() * 2500)),
       onLeft: why => { exitRoom(); lastStatus = ''; if (why === 'left') setStatus('left'); refresh(); } });
-    try { await KRoom.join(p); api('joined').catch(() => {}); toast('✅ You are in the meeting · നിങ്ങൾ മീറ്റിംഗിലാണ്', 4000); }
+    try { await KRoom.join(p); KRoom.setLock(!!(last && last.state && last.state.micLock)); api('joined').catch(() => {}); toast('✅ You are in the meeting · നിങ്ങൾ മീറ്റിംഗിലാണ്', 4000); }
     catch (e) { exitRoom(); setStatus('error', e.message); }
     entering = false;
   }
@@ -151,7 +152,7 @@
         if (lastStatus === 'left' && st === 'approved') st = 'left';
         if (st !== 'incall' && st !== lastStatus) setStatus(st, my.roomError);
         if (st !== 'incall') lastStatus = st;
-        if (KRoom.inCall) KRoom.setHand(!!my.hand);
+        if (KRoom.inCall) { KRoom.setHand(!!my.hand); KRoom.setLock(!!s.micLock); }
         $('jHand').classList.add('hidden');
       }
       $('jAgenda').innerHTML = (s.agenda || []).map((a, i) => `<li class="${!s.notStarted && i === s.current ? 'now' : !s.notStarted && i < s.current ? 'done' : ''}">${esc(a)}${!s.notStarted && i === s.current ? ' <span class="live-tag">NOW</span>' : ''}</li>`).join('');

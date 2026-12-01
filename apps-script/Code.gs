@@ -15,6 +15,7 @@ const SHEETS = {
   Contacts: ['id', 'name', 'whatsapp', 'role', 'team', 'notes', 'added', 'source', 'regId', 'email', 'emailAck', 'photo', 'photoSrc'],
   Checkins: ['meetingId', 'contactId', 'name', 'role', 'team', 'whatsapp', 'deviceId', 'time', 'status', 'email', 'joined'],
   Votes: ['meetingId', 'pollId', 'option', 'name', 'deviceId', 'time'],
+  Questions: ['meetingId', 'id', 'time', 'contactId', 'name', 'team', 'text', 'status', 'answer'],
   Transcript: ['meetingId', 'time', 'name', 'lang', 'text', 'english'],
   QuizAnswers: ['meetingId', 'quizId', 'deviceId', 'contactId', 'name', 'answers', 'score', 'total', 'time']
 };
@@ -41,10 +42,10 @@ function setup() {
 function doGet() { return ContentService.createTextOutput('KNPL Meeting Desk backend is running.'); }
 
 /* presenters sign in with a code and may only use these */
-const CODE_OK = ['summary', 'roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'ping', 'load', 'save', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'ask', 'mom', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide', 'codeMe', 'presenterSet'];
+const CODE_OK = ['questions', 'qUpdate', 'chatLog', 'summary', 'roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'ping', 'load', 'save', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'ask', 'mom', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide', 'codeMe', 'presenterSet'];
 /* the presenter the moderator picks gets a one-meeting pass (no code needed) */
-const PT_OK = ['roomPresenter', 'approve', 'ping', 'load', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'upload', 'ask', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'ptMe'];
-const PRESENTER = ['summary', 'roomPresenter', 'roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'codes', 'codeSave', 'codeMe', 'presenterSet', 'saveMeeting', 'ptMe', 'ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
+const PT_OK = ['questions', 'qUpdate', 'roomPresenter', 'approve', 'ping', 'load', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'upload', 'ask', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'ptMe'];
+const PRESENTER = ['questions', 'qUpdate', 'chatLog', 'summary', 'roomPresenter', 'roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'codes', 'codeSave', 'codeMe', 'presenterSet', 'saveMeeting', 'ptMe', 'ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
   'logAdd', 'syncPhotos', 'contacts', 'contactsSave', 'contactDelete', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide'];
 function doPost(e) {
   let req = {};
@@ -66,6 +67,10 @@ function doPost(e) {
       roomPresenter: () => roomToken(req.pt.mid, req.pt.name + ' (Presenter)', req.pt.contactId || 'presenter', true),
       cc: () => cc(req),
       summary: () => summary(req),
+      questions: () => ({ list: listQuestions(req.meetingId) }),
+      qUpdate: () => qUpdate(req),
+      chatLog: () => { (req.lines || []).slice(0, 200).forEach(l => appendTo('Transcript', [req.meetingId, new Date(l.at || Date.now()), String(l.name || '').slice(0, 80), 'chat', String(l.text || '').slice(0, 500), ''])); return {}; },
+      askQ: () => askQ(req),
       roomEject: () => roomEject(req),
       dailyKeySet: () => dailyKeySet(req),
       codes: () => ({ list: codeList() }),
@@ -166,6 +171,8 @@ function headed(name) {
   else if (sh.getLastColumn && sh.getLastColumn() < head.length) paint(); // new columns added in an update
   return sh;
 }
+/* add a row; makes sure the header exists first (once every few hours) */
+function appendTo(name, row) { if (!cache().get('hd_' + name)) { headed(name); cache().put('hd_' + name, '1', 21600); } sheet(name).appendRow(row); }
 function rows(name) { const sh = headed(name), n = sh.getLastRow(), w = SHEETS[name].length; return n < 2 ? [] : sh.getRange(2, 1, n - 1, w).getValues(); }
 function loadData() {
   const sh = sheet('_data'); const n = sh.getLastRow(); if (!n) return null;
@@ -300,7 +307,7 @@ function roster(id) {
 }
 function pulse(req) {
   const id = req.meetingId;
-  const o = { live: getLive(id), checkins: listCheckins(id), hands: cget('hands_' + id) || [] };
+  const o = { live: getLive(id), checkins: listCheckins(id), hands: cget('hands_' + id) || [], questions: listQuestions(id) };
   if (req.pollId) o.results = results(req.pollId);
   if (req.quizId) o.quiz = quizResults(req.quizId);
   return o;
@@ -431,7 +438,7 @@ function vote(req) {
   // no lock: 60 people may vote in the same few seconds
   const k = 'v_' + req.pollId + '_' + req.deviceId; if (cache().get(k)) throw new Error('You have already voted in this poll.');
   cache().put(k, '1', 21600);
-  sheet('Votes').appendRow([req.meetingId, req.pollId, req.option, String(req.name || '').slice(0, 80), String(req.deviceId || '').slice(0, 60), new Date()]);
+  appendTo('Votes', [req.meetingId, req.pollId, req.option, String(req.name || '').slice(0, 80), String(req.deviceId || '').slice(0, 60), new Date()]);
   return {};
 }
 function results(pollId) {
@@ -491,7 +498,7 @@ function quizSubmit(req) {
   if (cget('qa_' + req.quizId + '_' + req.deviceId)) throw new Error('You have already submitted this quiz.');
   cput('qa_' + req.quizId + '_' + req.deviceId, { answers: ans, score, total: key.length });
   (() => {
-    sheet('QuizAnswers').appendRow([req.meetingId, req.quizId, String(req.deviceId || '').slice(0, 60), String(req.contactId || ''), String(req.name || '').slice(0, 80), JSON.stringify(ans), score, key.length, new Date()]);
+    appendTo('QuizAnswers', [req.meetingId, req.quizId, String(req.deviceId || '').slice(0, 60), String(req.contactId || ''), String(req.name || '').slice(0, 80), JSON.stringify(ans), score, key.length, new Date()]);
   })();
   cput('qa_' + req.quizId + '_' + req.deviceId, { answers: ans, score, total: key.length });
   return { saved: true };
@@ -588,16 +595,40 @@ function cc(req) {
   const text = String(req.text || '').trim().slice(0, 400); if (!text) return { en: '', ml: '' };
   const rk = 'ccn_' + (req.deviceId || req.ptok || 'x'); const n = Number(cache().get(rk) || 0); if (n > 40) throw new Error('Too many subtitles – slow down.'); cache().put(rk, String(n + 1), 60);
   const hk = 'cct_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text)); let hit = cget(hk);
-  const keep = r => { try { sheet('Transcript').appendRow([req.meetingId, new Date(), String(req.name || '').replace(/\s*\((Admin|Presenter)\)$/, '').slice(0, 80), String(req.from || ''), text, r.en || '']); } catch (e) {} return r; };
+  const keep = r => { try { appendTo('Transcript', [req.meetingId, new Date(), String(req.name || '').replace(/\s*\((Admin|Presenter)\)$/, '').slice(0, 80), String(req.from || ''), text, r.en || '']); } catch (e) {} return r; };
   if (hit) return keep(hit);
   const o = gemini([{ text: 'Live meeting subtitles for KNPL (Kerala Namboodiris Premier League, a cricket league). Translate this spoken sentence. Keep names, numbers and cricket terms. Fix obvious speech-recognition slips only. Return JSON {"en":"English","ml":"Malayalam (Malayalam script)"} and nothing else.\nSentence: ' + text }], true);
   const res = { en: String(o.en || '').slice(0, 500), ml: String(o.ml || '').slice(0, 700) }; cput(hk, res, 21600); return keep(res);
+}
+/* questions typed by members during the meeting – the presenter answers them one by one at the end */
+function askQ(req) {
+  const st = String(cache().get('st_' + req.meetingId + '_' + req.deviceId) || '').replace(/"/g, '');
+  if (st !== 'approved') throw new Error('Please join the meeting first.');
+  const text = String(req.text || '').trim().slice(0, 500); if (text.length < 3) throw new Error('Please type your question.');
+  const rk = 'qn_' + req.meetingId + '_' + req.deviceId; const n = Number(cache().get(rk) || 0); if (n >= 8) throw new Error('Please wait a minute before sending more questions.'); cache().put(rk, String(n + 1), 60);
+  let who = cget('who_' + req.meetingId + '_' + req.deviceId);
+  if (!who) { const r = rows('Checkins').find(x => x[0] === req.meetingId && x[6] === req.deviceId) || []; who = { id: String(r[1] || ''), name: r[2] || 'Member', team: r[4] || '' }; cput('who_' + req.meetingId + '_' + req.deviceId, who); }
+  const id = 'q' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+  appendTo('Questions', [req.meetingId, id, new Date(), who.id, who.name, who.team, text, 'new', '']);
+  cache().remove('qs_' + req.meetingId);
+  return { id };
+}
+function listQuestions(mid) {
+  const c = cget('qs_' + mid); if (c) return c;
+  const list = rows('Questions').filter(r => r[0] === mid).map(r => ({ id: r[1], at: r[2] instanceof Date ? r[2].getTime() : r[2], contactId: String(r[3]), name: r[4], team: r[5], text: r[6], status: r[7] || 'new', answer: r[8] || '' }));
+  cput('qs_' + mid, list, 20); return list;
+}
+function qUpdate(req) {
+  const data = rows('Questions'); const i = data.findIndex(r => r[0] === req.meetingId && r[1] === req.id); if (i < 0) throw new Error('Question not found.');
+  sheet('Questions').getRange(i + 2, 8, 1, 2).setValues([[String(req.status || 'answered'), String(req.answer || '').slice(0, 2000)]]);
+  cache().remove('qs_' + req.meetingId); return { list: listQuestions(req.meetingId) };
 }
 /* meeting summary in simple language: what was discussed (from the subtitles), answers given, decisions, and points to refine in the rules */
 function summary(req) {
   headed('Transcript');
   const tz = (Session.getScriptTimeZone && Session.getScriptTimeZone()) || 'Asia/Kolkata';
   const lines = rows('Transcript').filter(r => r[0] === req.meetingId).map(r => `[${r[1] instanceof Date ? Utilities.formatDate(r[1], tz, 'HH:mm') : ''}] ${r[2]}: ${r[5] || r[4]}`);
+  const qs = listQuestions(req.meetingId).map(q => `- Q from ${q.name}${q.team ? ' (' + q.team + ')' : ''}: ${q.text}\n  → ${q.status === 'revert' ? 'Committee will discuss and revert' : q.status === 'answered' ? 'Answered: ' + (q.answer || '(answered in the meeting)') : 'Not yet answered'}`).join('\n');
   let talk = lines.join('\n'); if (talk.length > 90000) talk = talk.slice(0, 30000) + '\n…\n' + talk.slice(-58000);
   const prompt = [
     'You write the official MEETING SUMMARY for KNPL (Kerala Namboodiris Premier League), for everyone\'s reference and records, and to help the committee refine the rules and norms.',
@@ -608,13 +639,14 @@ function summary(req) {
     '## Meeting details  (date, time, meeting for, presenter, admin, topic/agenda, attendance count, teams represented – as bullets)',
     '## Attendance  (present names with role/team; then invited but absent, if given)',
     '## What was discussed  (one ### sub-heading per agenda topic, 2–6 simple bullets each, from the discussion transcript and notes)',
-    '## Questions raised and answers given  (each as "- **Q:** … — **A:** …" in simple words; include rules-assistant answers)',
+    '## Questions raised and answers given  (each as "- **Q** (name): … — **A:** …" in simple words; include members\' typed questions and rules-assistant answers)',
     '## Decisions taken',
     '## Polls and quiz  (results in one line each; mention points people found hard)',
     '## Points to refine in the rules and norms  (where the discussion showed confusion, gaps, disagreement or suggestions – each with a short suggested fix; say "None noted" if none)',
     '## Action items  (task – person – by when, if known)',
     'End with "With Regards," and "Team KNPL".',
     '', 'MEETING FACTS (from the Meeting Desk):', String(req.facts || '').slice(0, 40000),
+    '', 'QUESTIONS TYPED BY MEMBERS (with who asked and the answer / status) – list every one of them under "Questions raised and answers given", naming who asked; mark "Will discuss and revert" where so:', qs || '(none)',
     '', 'DISCUSSION TRANSCRIPT (from live subtitles; may contain speech-recognition slips – use the meaning, not the exact words):', talk || '(no subtitles were recorded – use the facts only)'
   ].join('\n');
   return { text: gemini([{ text: prompt }], false), lines: lines.length };

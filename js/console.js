@@ -381,7 +381,7 @@
   function liveBase(m) {
     const p = livePoll(m);
     return { title: m.title, heading: m.heading || '', subheading: m.subheading || '', type: m.type, date: fmtD(m.date), time: fmtT(m.time), meet: m.meet || '', agenda: (m.agenda || []).map(a => a.t), current: m.current,
-      poll: p ? { id: p.id, q: p.q, options: p.options, state: p.state, showResults: !!p.showResults } : null, by: myId, moderator: modInfo(m) };
+      poll: p ? { id: p.id, q: p.q, options: p.options, state: p.state, showResults: !!p.showResults } : null, by: myId, moderator: modInfo(m), micLock: !!m.micLock };
   }
   let liveT, livePatch = {};
   function pushLive(extra) {
@@ -400,6 +400,7 @@
       adoptRemote(m, o.live);
       remoteAtt = o.checkins || []; m.attCount = attPeople().length; renderAtt();
       hands = o.hands || []; renderHands();
+      if (o.questions) { questions = o.questions; renderQs(); }
       if (o.results && p) { p.counts = p.options.map(op => o.results.counts[op] || 0); p.total = o.results.total; renderPoll(); if (scene === 'poll') sendScene('poll', true); }
       if (o.quiz && q) { q.results = o.quiz; renderQuizLive(); if (scene === 'quiz' || scene === 'quizres') sendScene(scene, true); }
       if (o.live) { const np = o.live.presenter || null; if (JSON.stringify(np) !== JSON.stringify(curPresenter)) { curPresenter = np; renderPresenter(); renderAtt(); sendScene(scene, true); } }
@@ -427,6 +428,54 @@
     setTimeout(() => sendScene(scene), 900);
     toast('To show it to everyone: in the meeting room tap Present now → choose the "KNPL Meeting Screen" window.', 7000);
   };
+  /* chat messages go into the meeting record (for the summary) */
+  let chatQ = [];
+  setInterval(() => { if (!chatQ.length || !cur || PT || !Store.conn.url) return; const lines = chatQ.splice(0); Store.call('chatLog', { meetingId: cur, lines }).catch(() => { chatQ = lines.concat(chatQ); }); }, 15000);
+
+  /* ---------- ❓ questions typed by members: answered one by one after the presentation ---------- */
+  let questions = [], qsF = 'open', qsAns = {}, lastQsN = 0;
+  const REVERT = 'Good question – we will discuss this in the committee and revert.';
+  function renderQs() {
+    const open = questions.filter(x => x.status === 'new'), n = open.length;
+    ['qsN', 'qsNm'].forEach(id => { const e = $(id); if (e) { e.textContent = n || ''; e.classList.toggle('ping', n > lastQsN); } });
+    if (n > lastQsN && lastQsN >= 0) { try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 740; g.gain.value = .04; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .12); } catch (e) {} }
+    lastQsN = n;
+    const list = (qsF === 'open' ? questions.filter(x => x.status === 'new') : questions).slice().sort((a, b) => a.at - b.at);
+    if (!list.length) { $('qsList').innerHTML = `<p class="muted small">${questions.length ? 'All questions are answered. 🎉' : 'Members type questions in the box under the meeting. They appear here with the name – answer them one by one after the presentation.'}</p>`; return; }
+    const num = {}; questions.slice().sort((a, b) => a.at - b.at).forEach((x, i) => num[x.id] = i + 1);
+    $('qsList').innerHTML = list.map(x => { const k = contact(x.contactId) || { name: x.name }, a = qsAns[x.id];
+      const ans = x.status === 'revert' ? `<div class="qs-ans nf">🔁 ${esc(x.answer || REVERT)}</div>` : a ? (a.busy ? '<div class="qs-ans"><span class="spin"></span> Checking the rules…</div>' : `<div class="qs-ans ${a.notFound ? 'nf' : ''}">${a.notFound ? '❓ <b>Not in the rules.</b> Suggested reply: ' + esc(REVERT) : esc(a.answer)}${a.why && !a.notFound ? `<div class="why"><b>Why:</b> ${esc(a.why)}</div>` : ''}${a.ml && !a.notFound ? `<details class="small"><summary>മലയാളം</summary><div class="ml">${esc(a.ml)}</div></details>` : ''}${a.refs && a.refs.length ? `<div class="src">Source: ${a.refs.map(esc).join(' · ')}</div>` : ''}</div>`)
+        : x.answer ? `<div class="qs-ans">${esc(x.answer)}</div>` : '';
+      return `<div class="qs-item ${x.status}"><div class="qs-top"><span class="qs-n">${num[x.id]}</span>${av(k, 'sm')}<span class="grow"><b>${esc(x.name)}</b> <small>${esc(x.team || '')} · ${new Date(x.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</small></span><span class="qs-badge ${x.status}">${x.status === 'answered' ? '✅ Answered' : x.status === 'revert' ? '🔁 Will revert' : 'New'}</span></div>
+        <div class="qs-text">${esc(x.text)}</div>${ans}
+        <div class="qs-act">${!a || a.busy ? `<button class="btn sm primary" data-qa="${x.id}">💡 Find answer</button>` : `<button class="btn sm primary" data-qshow="${x.id}">Show on screen</button>`}
+          ${x.status !== 'answered' ? `<button class="btn sm" data-qdone="${x.id}">✅ Answered</button>` : ''}${x.status !== 'revert' ? `<button class="btn sm" data-qrev="${x.id}">🔁 Discuss &amp; revert</button>` : ''}${x.status !== 'new' ? `<button class="btn sm ghost" data-qreopen="${x.id}">↩ Reopen</button>` : ''}</div></div>`; }).join('');
+  }
+  async function findAnswer(id) {
+    const x = questions.find(q => q.id === id); if (!x) return; qsAns[id] = { busy: true }; renderQs();
+    try { const o = await ai('ask', { q: x.text }); qsAns[id] = { answer: o.answer, why: o.why || '', ml: o.answerMl || '', refs: (o.sources || []).map(s => s.file), notFound: !!o.notFound || o.confidence === 'low' }; }
+    catch (e) { delete qsAns[id]; toast(e.message, 4000); }
+    renderQs();
+  }
+  async function qSet(id, status) {
+    const x = questions.find(q => q.id === id), a = qsAns[id]; if (!x) return;
+    const answer = status === 'revert' ? REVERT : status === 'answered' ? (a && !a.notFound ? a.answer : x.answer || '') : '';
+    x.status = status; x.answer = answer; renderQs();
+    try { const o = await Store.call('qUpdate', { meetingId: cur, id, status, answer }); questions = o.list || questions; renderQs(); } catch (e) { toast(e.message, 4000); }
+  }
+  $('qsList').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.qa) findAnswer(b.dataset.qa);
+    if (b.dataset.qdone) qSet(b.dataset.qdone, 'answered');
+    if (b.dataset.qrev) qSet(b.dataset.qrev, 'revert');
+    if (b.dataset.qreopen) qSet(b.dataset.qreopen, 'new');
+    if (b.dataset.qshow) { const x = questions.find(q => q.id === b.dataset.qshow), a = qsAns[x.id], m = mt(cur);
+      (m.qa = m.qa || []).push({ q: `${x.text} (asked by ${x.name})`, a: a.notFound ? REVERT : a.answer, why: a.notFound ? '' : a.why, ml: a.notFound ? 'ഈ വിഷയം കമ്മിറ്റിയിൽ ചർച്ച ചെയ്ത് മറുപടി നൽകും.' : a.ml, refs: a.notFound ? [] : a.refs, at: Date.now(), shown: true });
+      Store.save(); sendScene('answer'); toast('On the screen now.'); }
+  };
+  $('qsFilter').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; qsF = b.dataset.f; document.querySelectorAll('#qsFilter button').forEach(x => x.classList.toggle('active', x === b)); renderQs(); };
+  $('qsAll').onclick = async () => { const todo = questions.filter(x => x.status === 'new' && !qsAns[x.id]); if (!todo.length) return toast('No new questions to answer.'); for (const x of todo) await findAnswer(x.id); toast(`✨ Answers ready for ${todo.length} question${todo.length > 1 ? 's' : ''}.`); };
+
   /* the presenter's turn ended: back to the members' page (the same person rejoins there) */
   async function backToMeeting() {
     if (window._back) return; window._back = 1; if (KRoom.inCall) await KRoom.leave();
@@ -456,10 +505,12 @@
         translate: (text, from) => Store.call('cc', { meetingId: cur, deviceId: PT ? 'presenter' : 'moderator-console', text, from, name: nm }),
         onAdmit: (ids, st) => approveIds(ids || roomWaiting().map(p => p.contactId), st),
         onRemove: PT ? null : uid => { if (uid && remoteAtt.some(r => r.contactId === String(uid))) approveIds([String(uid)], 'removed'); },
+        onLock: on => { const mm = mt(cur); mm.micLock = on; Store.save(); pushLive({ micLock: on }); },
+        onChat: PT ? null : msg => chatQ.push({ name: msg.name, text: msg.text, at: msg.at || Date.now() }),
         onLower: uid => { const r = remoteAtt.find(x => x.contactId === String(uid)); if (r && hands.some(h => h.dev === r.dev)) handSet(r.dev, 'done'); },
         onEnd: PT ? null : async () => { try { await Store.call('roomEject', { meetingId: cur }); } catch (e) {} sendScene('thanks'); toast('📞 Call ended for everyone. Next: 📄 Minutes.', 5000); },
         onLeft: why => { roomMid = null; roomUi(); $('lcRoomJoin').textContent = '▶ Rejoin'; if (why === 'error') { $('lcRoomMsg').style.color = ''; $('lcRoomMsg').textContent = 'The call was disconnected. Tap Rejoin.'; } } });
-      roomUi(); await KRoom.join(pass); $('lcRoomMsg').textContent = '';
+      roomUi(); await KRoom.join(pass); $('lcRoomMsg').textContent = ''; KRoom.setLock(!!m.micLock);
       $('lcRoom').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) { roomMid = null; roomUi(); $('lcRoomMsg').style.color = ''; $('lcRoomMsg').textContent = e.message; }
     $('lcRoomJoin').disabled = false;

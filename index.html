@@ -12,7 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/base.css?v=3">
 <link rel="stylesheet" href="css/knpl.css?v=16">
-<link rel="stylesheet" href="css/room.css?v=5">
+<link rel="stylesheet" href="css/room.css?v=6">
 </head>
 <body class="console">
 
@@ -119,11 +119,19 @@
 
         <div class="lc-side">
           <div class="lc-tabs" id="lcTabs">
+            <button data-tab="qs">❓ Questions <b class="tab-n" id="qsN"></b></button>
             <button data-tab="ask" class="active">💡 Ask</button>
             <button data-tab="hands">✋ Hands <b class="tab-n" id="handsN"></b></button>
             <button data-tab="poll">📊 Poll</button>
             <button data-tab="quiz">🧠 Quiz</button>
             <button data-tab="att">🧑‍🤝‍🧑 Present <b class="tab-n" id="waitN"></b><b class="tab-n soft" id="attN"></b></button>
+          </div>
+
+          <!-- QUESTIONS typed by members -->
+          <div class="card lc-panel tab-p" data-panel="qs">
+            <div class="card-h"><h3>❓ Questions from members</h3><div class="row-gap"><button class="btn sm gold" id="qsAll" title="Find answers for every new question from the rules">✨ Answer all</button></div></div>
+            <div class="qs-filter" id="qsFilter"><button data-f="open" class="active">To answer</button><button data-f="all">All</button></div>
+            <div id="qsList" class="qs-list"><p class="muted small">Members type questions in the box under the meeting. They appear here with the name – answer them one by one after the presentation.</p></div>
           </div>
 
           <!-- ASK -->
@@ -206,6 +214,7 @@
     <nav class="lc-bottom" id="lcBottom">
       <button data-m="room" class="active"><i>🎥</i>Room<b class="tab-n" id="waitNr"></b></button>
       <button data-m="agenda"><i>📋</i>Agenda</button>
+      <button data-m="qs"><i>❓</i>Questions<b class="tab-n" id="qsNm"></b></button>
       <button data-m="ask"><i>💡</i>Ask</button>
       <button data-m="hands"><i>✋</i>Hands<b class="tab-n" id="handsNm"></b></button>
       <button data-m="poll"><i>📊</i>Poll</button>
@@ -454,7 +463,7 @@
 <script src="js/store.js?v=6"></script>
 <script src="js/docs.js?v=5"></script>
 <script src="https://unpkg.com/@daily-co/daily-js"></script>
-<script src="js/room.js?v=3"></script>
-<script src="js/console.js?v=16"></script>
+<script src="js/room.js?v=4"></script>
+<script src="js/console.js?v=17"></script>
 </body>
 </html>

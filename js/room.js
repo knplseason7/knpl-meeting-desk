@@ -21,7 +21,7 @@ window.KRoom = (() => {
   const lab = (l, sh) => `<span class="lg">${l}</span><span class="sh">${sh || l}</span>`;
   const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && !/Android|iPhone|iPad/i.test(navigator.userAgent);
 
-  let spoke = {}, subs = {}, rafT = 0, layer = -1;
+  let spoke = {}, subs = {}, rafT = 0, layer = -1, myQs = 0, locked = false, allowed = false;
   let call = null, el = null, opt = {}, tiles = {}, audios = {}, speaker = '', chat = [], unread = 0, side = '', hands = {}, leaving = false, selfMuting = 0, wasAudio = false, bannerT = null;
   const q = s => el.querySelector(s);
   const ctl = () => !!(opt.admin || opt.presenter); // the presenter gets the admin's meeting controls, except Remove and End call
@@ -39,6 +39,7 @@ window.KRoom = (() => {
           <div class="kr-chat"><div class="kr-msgs"><p class="kr-note">Messages can be seen by everyone in the call. · എല്ലാവർക്കും കാണാം.</p></div><form class="kr-send"><input maxlength="500" placeholder="Send a message to everyone"><button title="Send">➤</button></form></div>
         </aside>
       </div>
+      ${opt.ask ? `<form class="kr-ask"><span class="kr-ask-i">❓</span><input maxlength="500" enterkeyhint="send" placeholder="Type your question… · ചോദ്യം ടൈപ്പ് ചെയ്യുക"><button title="Send question">Send</button></form>` : ''}
       <div class="kr-bar">
         <button class="kr-b" data-a="mic" title="Turn on microphone">${svg('micOff')}<span>${lab('Mic')}</span></button>
         <button class="kr-b" data-a="cam" title="Turn on camera">${svg('camOff')}<span>${lab('Camera')}</span></button>
@@ -55,6 +56,13 @@ window.KRoom = (() => {
     </div>`;
     q('.kr-bar').onclick = e => { const b = e.target.closest('[data-a]'); if (b) act(b.dataset.a); };
     q('.kr-x').onclick = () => openSide('');
+    if (opt.ask) q('.kr-ask').onsubmit = async e => {
+      e.preventDefault(); const i = q('.kr-ask input'), b = q('.kr-ask button'), t = i.value.trim(); if (t.length < 3) { i.focus(); return; }
+      b.disabled = true; b.textContent = '…';
+      try { await opt.ask(t); i.value = ''; myQs++; i.placeholder = `✅ Sent (${myQs}) · ask another…`; toast('✅ Question sent – the presenter will answer after the presentation. · ചോദ്യം അയച്ചു'); }
+      catch (err) { toast(err.message); }
+      b.disabled = false; b.textContent = 'Send';
+    };
     q('.kr-send').onsubmit = e => { e.preventDefault(); const i = q('.kr-send input'); const t = i.value.trim(); if (!t || !call) return; i.value = ''; const m = { t: 'chat', text: t, name: myName(), at: Date.now() }; call.sendAppMessage(m, '*'); addChat(m, true); };
     q('.kr-people').onclick = e => { const b = e.target.closest('[data-p]'); if (b) personAct(b.dataset.p, b.dataset.sid, b.dataset.uid); };
     q('.kr-grid').onclick = e => { const b = e.target.closest('[data-p]'); if (b) personAct(b.dataset.p, b.dataset.sid, b.dataset.uid); };
@@ -89,7 +97,9 @@ window.KRoom = (() => {
   function act(a) {
     if (!call && a !== 'close') return;
     const me = call && call.participants().local; if (call && !me) return;
-    if (a === 'mic') { const on = !me.audio; if (!on) selfMuting = Date.now(); call.setLocalAudio(on); if (on) hideBanner(); }
+    if (a === 'mic') { const on = !me.audio;
+      if (on && locked && !allowed && !ctl()) { banner('🔒 <b>Mics are off during the presentation.</b> Please type your question in the box below – the presenter will answer it. ✋ Raise hand if it is urgent.<br><span class="ml">അവതരണ സമയത്ത് മൈക്ക് ഓഫാണ്. ചോദ്യം താഴെ ടൈപ്പ് ചെയ്യുക.</span>', 'stop', 7000); const i = q('.kr-ask input'); if (i) i.focus(); return; }
+      if (!on) selfMuting = Date.now(); call.setLocalAudio(on); if (on) hideBanner(); }
     if (a === 'cam') call.setLocalVideo(!me.video);
     if (a === 'hand') setHand(!hands[me.session_id], true);
     if (a === 'share') { if (me.tracks && me.tracks.screenVideo && /playable|loading/.test(me.tracks.screenVideo.state)) call.stopScreenShare(); else call.startScreenShare(); }
@@ -121,6 +131,7 @@ window.KRoom = (() => {
     render();
   }
   function personAct(a, sid, uid) {
+    if (a === 'lock') { const on = !locked; setLock(on); try { call.sendAppMessage({ t: 'lock', on }, '*'); if (on) call.updateParticipants({ '*': { setAudio: false } }); } catch (e) {} if (opt.onLock) opt.onLock(on); toast(on ? '🔒 Mics locked – members type their questions. Use Ask to unmute to give someone the floor.' : '🔓 Mics unlocked.'); return; }
     if (a === 'admit' || a === 'deny') { if (opt.onAdmit) opt.onAdmit(uid === '*' ? null : [uid], a === 'deny' ? 'denied' : 'approved'); return; }
     if (!call) return;
     const p = call.participants()[sid] || Object.values(call.participants()).find(x => x.session_id === sid); if (!p) return;
@@ -136,8 +147,9 @@ window.KRoom = (() => {
     if (d.t === 'chat') addChat(d);
     if (d.t === 'hand') { hands[from] = d.up ? d.at || Date.now() : 0; if (d.up && ctl()) toast(`✋ ${first(nameOf(from))} raised a hand.`); render(); }
     if (d.t === 'lowerHand') { setHand(false, true); banner('✋ The admin lowered your hand. · അഡ്മിൻ നിങ്ങളുടെ കൈ താഴ്ത്തി.', '', 5000); }
-    if (d.t === 'askUnmute') askUnmute('🎤 <b>The admin is asking you to unmute.</b><br><span class="ml">മൈക്ക് ഓൺ ചെയ്യാൻ അഡ്മിൻ ആവശ്യപ്പെടുന്നു.</span>');
+    if (d.t === 'askUnmute') { allowed = true; askUnmute('🎤 <b>The admin is asking you to unmute.</b><br><span class="ml">മൈക്ക് ഓൺ ചെയ്യാൻ അഡ്മിൻ ആവശ്യപ്പെടുന്നു.</span>'); }
     if (d.t === 'sync' && opt.onSync) opt.onSync();
+    if (d.t === 'lock') setLock(!!d.on);
     if (d.t === 'cc') ccIn(from, d);
     if (d.t === 'ended') banner('🙏 The admin ended the call for everyone. · മീറ്റിംഗ് അവസാനിച്ചു.', 'stop', 8000);
   }
@@ -219,6 +231,7 @@ window.KRoom = (() => {
     const ps = call.participants(), list = Object.values(ps);
     const me = ps.local; if (!me) return;
     // my muted-by-admin notice
+    if (wasAudio && !me.audio && Date.now() - selfMuting > 1500) allowed = false;
     if (wasAudio && !me.audio && Date.now() - selfMuting > 1500) banner('🔇 <b>The admin muted you.</b> Tap Mic when you are asked to speak.<br><span class="ml">അഡ്മിൻ നിങ്ങളെ മ്യൂട്ട് ചെയ്തു.</span>', 'stop', 6000);
     wasAudio = !!me.audio; ccRun(!!me.audio);
     // remote audio
@@ -267,7 +280,7 @@ window.KRoom = (() => {
     q('.kr-count b').textContent = list.length;
     // bar state
     const bar = q('.kr-bar'); const b = k => bar.querySelector(`[data-a="${k}"]`);
-    b('mic').classList.toggle('off', !me.audio); b('mic').innerHTML = `${svg(me.audio ? 'mic' : 'micOff')}<span>${me.audio ? lab('Mic on', 'Mic') : lab('Mic off', 'Mic')}</span>`; b('mic').title = me.audio ? 'Turn off microphone' : 'Turn on microphone';
+    b('mic').classList.toggle('off', !me.audio); b('mic').classList.toggle('lock', locked && !allowed && !ctl() && !me.audio); b('mic').innerHTML = `${svg(me.audio ? 'mic' : 'micOff')}<span>${me.audio ? lab('Mic on', 'Mic') : locked && !allowed && !ctl() ? lab('Mic locked', '🔒 Mic') : lab('Mic off', 'Mic')}</span>`; b('mic').title = me.audio ? 'Turn off microphone' : 'Turn on microphone';
     b('cam').classList.toggle('off', !me.video); b('cam').innerHTML = `${svg(me.video ? 'cam' : 'camOff')}<span>${me.video ? lab('Camera on', 'Camera') : lab('Camera off', 'Camera')}</span>`; b('cam').title = me.video ? 'Turn off camera' : 'Turn on camera';
     const up = !!hands[me.session_id]; b('hand').classList.toggle('on', up); b('hand').querySelector('span').innerHTML = up ? lab('Lower hand', 'Lower') : lab('Raise hand', 'Hand');
     if (b('share')) { const sh = !!track(me, 'screenVideo'); b('share').classList.toggle('on', sh); b('share').querySelector('span').innerHTML = sh ? lab('Stop presenting', 'Stop') : lab('Present now', 'Present'); }
@@ -292,7 +305,7 @@ window.KRoom = (() => {
     const list = Object.values(call.participants()).sort((a, b) => (b.local - a.local) || ((handOf(a) || 9e15) - (handOf(b) || 9e15)) || String(a.user_name).localeCompare(String(b.user_name)));
     const wait = ctl() && opt.waiting ? opt.waiting() : [];
     const avh = (photo, name) => `<span class="kr-pav">${photo ? `<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<b>${esc(initials(name))}</b>'">` : `<b>${esc(initials(name))}</b>`}</span>`;
-    q('.kr-people').innerHTML = (ctl() ? `<div class="kr-sec"><b>Waiting to join (${wait.length})</b>${wait.length > 1 ? '<button class="btn sm primary" data-p="admit" data-uid="*">Admit all</button>' : ''}</div>` +
+    q('.kr-people').innerHTML = (ctl() ? `<div class="kr-lockrow"><span>${locked ? '🔒 Members\' mics are locked – questions come by text' : '🔓 Members can unmute themselves'}</span><button class="btn sm ${locked ? '' : 'primary'}" data-p="lock">${locked ? 'Unlock mics' : 'Lock mics'}</button></div><div class="kr-sec"><b>Waiting to join (${wait.length})</b>${wait.length > 1 ? '<button class="btn sm primary" data-p="admit" data-uid="*">Admit all</button>' : ''}</div>` +
       (wait.length ? wait.map(w => `<div class="kr-pp wait">${avh(w.photo, w.name)}<span class="grow"><b>${esc(w.name)}</b><small>${esc([w.role, w.team].filter(Boolean).join(' · '))}</small></span><button class="btn sm primary" data-p="admit" data-uid="${esc(w.contactId)}">Admit</button><button class="btn sm" data-p="deny" data-uid="${esc(w.contactId)}" title="Deny entry">Deny</button></div>`).join('') : '<p class="kr-note">No one is waiting.</p>') : '') +
       `<div class="kr-sec"><b>In the meeting (${list.length})</b></div>` +
       list.map(p => { const inf = info(p); return `<div class="kr-pp">${avh(inf.photo, p.user_name)}<span class="grow"><b>${esc(String(p.user_name || 'Guest').replace(/\s*\((Admin|Presenter)\)$/, ''))}${p.local ? ' (You)' : ''}</b><small>${p.owner ? (/\(Presenter\)$/.test(p.user_name) ? 'Presenter' : 'Admin') : esc([inf.role, inf.team].filter(Boolean).join(' · '))}</small></span>${handOf(p) ? '<span class="kr-ph">✋</span>' : ''}${p.audio ? svg('mic', 'kr-pm on') : svg('micOff', 'kr-pm')}` +
@@ -306,7 +319,7 @@ window.KRoom = (() => {
     render();
   }
   function addChat(m, mine) {
-    chat.push(m); const box = q('.kr-msgs');
+    chat.push(m); if (opt.onChat) try { opt.onChat(m); } catch (e) {} const box = q('.kr-msgs');
     const d = new Date(m.at || Date.now()); const tm = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
     box.insertAdjacentHTML('beforeend', `<div class="kr-msg ${mine ? 'mine' : ''}"><small><b>${esc(mine ? 'You' : String(m.name || '').replace(/\s*\((Admin|Presenter)\)$/, ''))}</b> ${tm}</small><p>${esc(m.text)}</p></div>`);
     box.scrollTop = box.scrollHeight;
@@ -317,6 +330,7 @@ window.KRoom = (() => {
     if (!el) return; const b = q('.kr-banner'); b.className = 'kr-banner ' + (cls || ''); b.innerHTML = html + (ms === 0 ? '' : '<button class="kr-bx" title="Close">✕</button>'); b.onclick = e => { if (e.target.closest('.kr-bx')) hideBanner(); };
     clearTimeout(bannerT); if (ms) bannerT = setTimeout(hideBanner, ms);
   }
+  function setLock(on) { if (locked !== on) { locked = on; allowed = false; render(); if (on && !ctl()) banner('🔒 <b>Mics are off during the presentation.</b> Type your questions in the box below – the presenter will answer them.<br><span class="ml">ചോദ്യങ്ങൾ താഴെയുള്ള ബോക്സിൽ ടൈപ്പ് ചെയ്യുക.</span>', '', 8000); } }
   function hideBanner() { if (el) q('.kr-banner').classList.add('hidden'); }
   function toast(m) { (opt.toast || (() => {}))(m); }
 
@@ -329,7 +343,8 @@ window.KRoom = (() => {
     setHand: up => { if (call && !!hands[call.participants().local.session_id] !== !!up) setHand(up, false); },
     /* the admin's console buttons, by member id */
     byUser: (uid, a) => { if (!call) return false; const p = others().find(x => String(x.user_id) === String(uid)); if (!p) return false; personAct(a, p.session_id); return true; },
-    askUnmute, banner, hideBanner,
+    askUnmute: h => { allowed = true; askUnmute(h); }, banner, hideBanner,
+    setLock: on => setLock(on), get locked() { return locked; },
     count: () => call ? Object.keys(call.participants()).length : 0
   };
 })();
