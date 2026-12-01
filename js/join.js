@@ -90,13 +90,14 @@
   $('jAgain').onclick = async () => { gesture = true; try { const o = await api('checkin', { contactId: me.id, again: true }); me.status = o.status; refresh(); } catch (e) { toast(e.message, 4000); } };
 
   /* ---------- the meeting room ---------- */
-  let roster = {}, entering = false;
+  let roster = {}, entering = false, roomErr = 0;
   async function enterRoom(p) {
     if (entering || KRoom.inCall) return; entering = true;
     document.body.classList.add('incall'); $('jRoom').classList.remove('hidden'); $('jJoin').classList.add('hidden');
     KRoom.mount($('jRoom'), { title: (last && last.state && last.state.title) || 'KNPL Meeting', name: me.name, toast,
       info: uid => roster[uid] || (String(uid) === String(me.id) ? me : {}),
       onHand: up => api('hand', up ? { up: true, q: '', name: me.name, role: me.role, team: me.team } : { up: false }).catch(() => {}),
+      onSync: () => setTimeout(refresh, Math.floor(Math.random() * 2500)),
       onLeft: why => { exitRoom(); lastStatus = ''; if (why === 'left') setStatus('left'); refresh(); } });
     try { await KRoom.join(p); api('joined').catch(() => {}); toast('✅ You are in the meeting · നിങ്ങൾ മീറ്റിംഗിലാണ്', 4000); }
     catch (e) { exitRoom(); setStatus('error', e.message); }
@@ -135,12 +136,12 @@
       if (me) {
         let st = my.status === 'none' ? 'waiting' : my.status || me.status || 'waiting';
         if (my.status === 'none') api('checkin', { contactId: me.id }).catch(() => {});
-        if (my.room) pass = my.room;
+        if (my.room) { pass = my.room; roomErr = 0; }
         if (s.ended) { if (KRoom.inCall) { await KRoom.leave(); exitRoom(); } st = 'ended'; }
         else if (st === 'removed' || st === 'denied') { if (KRoom.inCall) { await KRoom.leave(); exitRoom(); } }
         else if (st === 'approved') {
           if (KRoom.inCall) st = 'incall';
-          else if (my.roomError) st = 'error';
+          else if (my.roomError) { roomErr++; st = roomErr > 4 ? 'error' : 'notstarted'; }
           else if (s.notStarted || !my.room) st = 'notstarted';
           else if (gesture && lastStatus !== 'left') { st = 'incall'; enterRoom(my.room); }
         }
@@ -284,7 +285,11 @@
   else if (who && who.id) showConfirm(who, '');
   else step('jMailStep');
   refresh();
-  setInterval(() => { if (document.visibilityState === 'visible' || KRoom.inCall) refresh(); }, 4000 + Math.floor(Math.random() * 1500));
+  // light on the backend with 60 people: in the room, changes arrive as a nudge from the admin, so we check rarely
+  (function loop() {
+    const ms = KRoom.inCall ? 12000 : lastStatus === 'waiting' ? 4000 : 7000;
+    setTimeout(async () => { if (document.visibilityState === 'visible' || KRoom.inCall) { try { await refresh(); } catch (e) {} } loop(); }, ms + Math.floor(Math.random() * 2000));
+  })();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
   window.addEventListener('beforeunload', e => { if (KRoom.inCall) { e.preventDefault(); e.returnValue = ''; } });
 })();

@@ -389,7 +389,7 @@
     clearTimeout(liveT); liveT = setTimeout(async () => {
       const m = cur && mt(cur); if (!m || !Store.conn.url) return;
       const patch = Object.assign(liveBase(m), livePatch); livePatch = {};
-      try { const o = await Store.call('live', { meetingId: m.id, patch }); applied = o.state ? o.state.at : applied; } catch (e) { console.warn(e); }
+      try { const o = await Store.call('live', { meetingId: m.id, patch }); applied = o.state ? o.state.at : applied; if (KRoom.inCall) KRoom.send({ t: 'sync' }); } catch (e) { console.warn(e); }
     }, 250);
   }
   async function pulse() {
@@ -547,7 +547,7 @@
       : '<p class="muted small">No hands raised. Members tap ✋ on their phone.</p>';
   }
   async function handSet(dev, state) {
-    try { const o = await Store.call('handSet', { meetingId: cur, deviceId: dev, state, by: meRole() }); hands = o.hands || hands; renderHands(); }
+    try { const o = await Store.call('handSet', { meetingId: cur, deviceId: dev, state, by: meRole() }); hands = o.hands || hands; renderHands(); if (KRoom.inCall) KRoom.send({ t: 'sync' }); }
     catch (e) { toast(e.message); }
   }
   $('handList').onclick = e => {

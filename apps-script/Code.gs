@@ -386,11 +386,10 @@ function checkin(req) {
 }
 /* attendance: marked automatically when a member enters the meeting room */
 function joined(req) {
-  locked(() => {
-    const sh = headed('Checkins'); const data = rows('Checkins');
-    const i = data.findIndex(r => r[0] === req.meetingId && r[6] === req.deviceId && r[8] === 'approved');
-    if (i >= 0 && !data[i][10]) sh.getRange(i + 2, 11).setValue(new Date());
-  });
+  const k = 'jn_' + req.meetingId + '_' + req.deviceId; if (cache().get(k)) return {};
+  // one cell per person, no lock – many people enter at the same moment
+  const data = rows('Checkins'); const i = data.findIndex(r => r[0] === req.meetingId && r[6] === req.deviceId && r[8] === 'approved');
+  if (i >= 0) { if (!data[i][10]) sheet('Checkins').getRange(i + 2, 11).setValue(new Date()); cache().put(k, '1', 21600); }
   return {};
 }
 /* the admin is marked present (and let in) as soon as the admin console opens the meeting */
@@ -424,10 +423,10 @@ function vote(req) {
   const st = getLive(req.meetingId);
   if (!st || !st.poll || st.poll.id !== req.pollId || st.poll.state !== 'open') throw new Error('This poll is closed.');
   if (st.poll.options.indexOf(req.option) < 0) throw new Error('Invalid option.');
-  locked(() => {
-    if (rows('Votes').some(r => r[1] === req.pollId && r[4] === req.deviceId)) throw new Error('You have already voted in this poll.');
-    headed('Votes').appendRow([req.meetingId, req.pollId, req.option, String(req.name || '').slice(0, 80), String(req.deviceId || '').slice(0, 60), new Date()]);
-  });
+  // no lock: 60 people may vote in the same few seconds
+  const k = 'v_' + req.pollId + '_' + req.deviceId; if (cache().get(k)) throw new Error('You have already voted in this poll.');
+  cache().put(k, '1', 21600);
+  sheet('Votes').appendRow([req.meetingId, req.pollId, req.option, String(req.name || '').slice(0, 80), String(req.deviceId || '').slice(0, 60), new Date()]);
   return {};
 }
 function results(pollId) {
@@ -484,10 +483,11 @@ function quizSubmit(req) {
   if (!st || !st.quiz || st.quiz.id !== req.quizId || st.quiz.state !== 'open') throw new Error('This quiz is closed.');
   const key = quizKey(req.quizId) || []; const ans = (req.answers || []).slice(0, key.length).map(Number);
   const score = key.reduce((s, k, i) => s + (ans[i] === k ? 1 : 0), 0);
-  locked(() => {
-    if (rows('QuizAnswers').some(r => r[1] === req.quizId && r[2] === req.deviceId)) throw new Error('You have already submitted this quiz.');
-    headed('QuizAnswers').appendRow([req.meetingId, req.quizId, String(req.deviceId || '').slice(0, 60), String(req.contactId || ''), String(req.name || '').slice(0, 80), JSON.stringify(ans), score, key.length, new Date()]);
-  });
+  if (cget('qa_' + req.quizId + '_' + req.deviceId)) throw new Error('You have already submitted this quiz.');
+  cput('qa_' + req.quizId + '_' + req.deviceId, { answers: ans, score, total: key.length });
+  (() => {
+    sheet('QuizAnswers').appendRow([req.meetingId, req.quizId, String(req.deviceId || '').slice(0, 60), String(req.contactId || ''), String(req.name || '').slice(0, 80), JSON.stringify(ans), score, key.length, new Date()]);
+  })();
   cput('qa_' + req.quizId + '_' + req.deviceId, { answers: ans, score, total: key.length });
   return { saved: true };
 }
@@ -567,7 +567,8 @@ function roomToken(mid, name, uid, owner) {
 function memberRoom(mid, dev) {
   const k = 'rt_' + mid + '_' + dev; const c = cget(k); if (c) return c;
   const r = rows('Checkins').find(x => x[0] === mid && x[6] === dev && x[8] === 'approved'); if (!r) return null;
-  const t = roomToken(mid, r[2], r[1], false); cput(k, t, 6 * 3600); return t;
+  let t; try { t = roomToken(mid, r[2], r[1], false); } catch (e) { Utilities.sleep(700 + Math.floor(Math.random() * 800)); t = roomToken(mid, r[2], r[1], false); }
+  cput(k, t, 6 * 3600); return t;
 }
 function roomAdmin(req) {
   const st = getLive(req.meetingId); if (st && st.ended) patchLive(req.meetingId, { ended: 0 });

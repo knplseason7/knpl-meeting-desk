@@ -20,6 +20,7 @@ window.KRoom = (() => {
   const lab = (l, sh) => `<span class="lg">${l}</span><span class="sh">${sh || l}</span>`;
   const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && !/Android|iPhone|iPad/i.test(navigator.userAgent);
 
+  let spoke = {}, subs = {}, rafT = 0, layer = -1;
   let call = null, el = null, opt = {}, tiles = {}, audios = {}, speaker = '', chat = [], unread = 0, side = '', hands = {}, leaving = false, selfMuting = 0, wasAudio = false, bannerT = null;
   const q = s => el.querySelector(s);
 
@@ -63,14 +64,17 @@ window.KRoom = (() => {
     if (!window.Daily) throw new Error('The meeting room could not load. Check the internet and reload the page.');
     if (call) return;
     leaving = false; tiles = {}; audios = {}; hands = {}; chat = []; unread = 0;
-    call = window.Daily.createCallObject({ subscribeToTracksAutomatically: true });
+    spoke = {}; subs = {}; layer = -1;
+    // big meetings: we choose which cameras to receive (only the tiles on screen) – audio and presentations always
+    call = window.Daily.createCallObject({ subscribeToTracksAutomatically: false });
     ['joined-meeting', 'participant-joined', 'participant-updated', 'participant-left', 'track-started', 'track-stopped'].forEach(ev => call.on(ev, render));
-    call.on('active-speaker-change', e => { speaker = (e && e.activeSpeaker && e.activeSpeaker.peerId) || ''; render(); });
+    call.on('active-speaker-change', e => { speaker = (e && e.activeSpeaker && e.activeSpeaker.peerId) || ''; if (speaker) spoke[speaker] = Date.now(); render(); });
     call.on('app-message', onMsg);
     call.on('camera-error', () => banner('🎤 Please allow the <b>microphone and camera</b> for this page (🔒 in the address bar), then try again.<br><span class="ml">ബ്രൗസറിൽ മൈക്കും ക്യാമറയും അനുവദിക്കുക (അഡ്രസ് ബാറിലെ 🔒).</span>', 'stop', 12000));
     call.on('left-meeting', () => ended(leaving ? 'left' : 'removed'));
     call.on('error', e => { const msg = (e && (e.errorMsg || (e.error && e.error.msg))) || ''; ended(/eject/i.test(msg) ? 'removed' : 'error', msg); });
     await call.join({ url: pass.url, token: pass.token, startVideoOff: true, startAudioOff: true });
+    try { if (call.updateSendSettings) call.updateSendSettings({ video: 'bandwidth-optimized' }); } catch (e) {}
     wasAudio = false; render();
     banner('🎤 You are in the meeting. Your mic is <b>off</b> – tap <b>Mic</b> when you want to speak.<br><span class="ml">നിങ്ങൾ മീറ്റിംഗിലാണ്. മൈക്ക് ഓഫാണ് – സംസാരിക്കാൻ Mic അമർത്തുക.</span>', 'go', 7000);
   }
@@ -129,6 +133,7 @@ window.KRoom = (() => {
     if (d.t === 'hand') { hands[from] = d.up ? d.at || Date.now() : 0; if (d.up && opt.admin) toast(`✋ ${first(nameOf(from))} raised a hand.`); render(); }
     if (d.t === 'lowerHand') { setHand(false, true); banner('✋ The admin lowered your hand. · അഡ്മിൻ നിങ്ങളുടെ കൈ താഴ്ത്തി.', '', 5000); }
     if (d.t === 'askUnmute') askUnmute('🎤 <b>The admin is asking you to unmute.</b><br><span class="ml">മൈക്ക് ഓൺ ചെയ്യാൻ അഡ്മിൻ ആവശ്യപ്പെടുന്നു.</span>');
+    if (d.t === 'sync' && opt.onSync) opt.onSync();
     if (d.t === 'ended') banner('🙏 The admin ended the call for everyone. · മീറ്റിംഗ് അവസാനിച്ചു.', 'stop', 8000);
   }
   function askUnmute(html) {
@@ -146,7 +151,8 @@ window.KRoom = (() => {
   const track = (p, k) => { const t = p.tracks && p.tracks[k]; return t && t.state === 'playable' ? t.persistentTrack || t.track : null; };
   function setStream(v, t) { if (!t) { if (v.srcObject) v.srcObject = null; v._tid = ''; return; } if (v._tid !== t.id) { v.srcObject = new MediaStream([t]); v._tid = t.id; v.play().catch(() => {}); } }
 
-  function render() {
+  function render() { if (!rafT) rafT = requestAnimationFrame(() => { rafT = 0; draw(); }); }
+  function draw() {
     if (!call || !el) return;
     const ps = call.participants(), list = Object.values(ps);
     const me = ps.local; if (!me) return;
@@ -164,9 +170,19 @@ window.KRoom = (() => {
     if (sharer) q('.kr-spot-n').innerHTML = `${svg('present')} ${esc(sharer.local ? 'You are presenting' : first(sharer.user_name) + ' is presenting')}${!sharer.local && opt.admin ? ` <button class="kr-mini" data-p="stopshare" data-sid="${sharer.session_id}">Stop</button>` : sharer.local ? ' <button class="kr-mini" data-a2="stopmine">Stop presenting</button>' : ''}`;
     const sm = q('[data-a2="stopmine"]'); if (sm) sm.onclick = () => call && call.stopScreenShare();
     // tiles: admin first, then raised hands, then by name
-    const ordered = list.slice().sort((a, b) => (b.local - a.local) || ((b.owner ? 1 : 0) - (a.owner ? 1 : 0)) || ((handOf(a) || 9e15) - (handOf(b) || 9e15)) || String(a.user_name).localeCompare(String(b.user_name)));
+    const now = Date.now(), recent = p => (spoke[p.session_id] && now - spoke[p.session_id] < 45000 ? spoke[p.session_id] : 0);
+    const ordered = list.slice().sort((a, b) => (b.local - a.local) || ((b.owner ? 1 : 0) - (a.owner ? 1 : 0)) || (recent(b) - recent(a)) || ((handOf(a) || 9e15) - (handOf(b) || 9e15)) || ((b.video ? 1 : 0) - (a.video ? 1 : 0)) || String(a.user_name).localeCompare(String(b.user_name)));
+    // show the most relevant tiles; the rest are one tap away in People (keeps 60-person meetings light)
+    const cap = sharer ? (window.innerWidth < 700 ? 6 : 12) : (window.innerWidth < 700 ? 8 : 20);
+    const shown = ordered.length > cap ? ordered.slice(0, cap - 1) : ordered, extra = ordered.length - shown.length;
     const grid = q('.kr-grid'); const seen = {};
-    ordered.forEach((p, i) => {
+    // receive cameras only for tiles on screen; smaller video when many are showing
+    const onScr = {}; shown.forEach(p => { if (!p.local) onScr[p.session_id] = 1; });
+    const upd = {}; list.forEach(p => { if (p.local) return; const v = !!(onScr[p.session_id] && p.video); if (subs[p.session_id] !== v) { subs[p.session_id] = v; upd[p.session_id] = { setSubscribedTracks: { audio: true, video: v, screenVideo: true, screenAudio: true } }; } });
+    if (Object.keys(upd).length) try { call.updateParticipants(upd); } catch (e) {}
+    const nv = shown.filter(p => p.video).length, ly = nv > 4 ? 0 : nv > 1 ? 1 : 2;
+    if (ly !== layer && call.updateReceiveSettings) { layer = ly; try { call.updateReceiveSettings({ '*': { video: { layer: ly } } }); } catch (e) {} }
+    shown.forEach((p, i) => {
       const sid = p.session_id; seen[sid] = 1; let t = tiles[sid];
       if (!t) { t = document.createElement('div'); t.className = 'kr-tile'; t.innerHTML = '<video autoplay playsinline muted></video><div class="kr-av"></div><div class="kr-n"></div><span class="kr-h">✋</span><div class="kr-tools"></div>'; tiles[sid] = t; }
       if (grid.children[i] !== t) grid.insertBefore(t, grid.children[i] || null);
@@ -178,10 +194,14 @@ window.KRoom = (() => {
       t.querySelector('.kr-n').innerHTML = `${p.audio ? '' : svg('micOff', 'kr-mo')}<span>${esc(p.local ? 'You' : String(p.user_name || 'Guest').replace(/\s*\(Admin\)$/, ''))}</span>${p.owner ? '<i class="kr-tag">Admin</i>' : ''}${inf.team && !p.owner ? `<small>${esc(inf.team)}</small>` : ''}`;
       t.querySelector('.kr-tools').innerHTML = opt.admin && !p.local ? `${p.audio ? `<button data-p="mute" data-sid="${sid}" title="Mute">${svg('micOff')}</button>` : `<button data-p="askunmute" data-sid="${sid}" title="Ask to unmute">${svg('mic')}</button>`}${handOf(p) ? `<button data-p="lower" data-sid="${sid}" title="Lower hand">✋</button>` : ''}<button data-p="remove" data-sid="${sid}" title="Remove from call">✕</button>` : '';
     });
-    Object.keys(tiles).forEach(sid => { if (!seen[sid]) { tiles[sid].remove(); delete tiles[sid]; delete hands[sid]; } });
+    Object.keys(tiles).forEach(sid => { if (!seen[sid]) { tiles[sid].remove(); delete tiles[sid]; } });
+    Object.keys(subs).forEach(sid => { if (!ps[sid]) { delete subs[sid]; delete hands[sid]; delete spoke[sid]; } });
+    let more = q('.kr-more');
+    if (extra > 0) { if (!more) { more = document.createElement('button'); more.className = 'kr-tile kr-more'; more.onclick = () => openSide('people'); } more.innerHTML = `<b>+${extra}</b><span>more in the meeting</span>`; grid.appendChild(more); }
+    else if (more) more.remove();
     q('.kr-empty').classList.toggle('hidden', list.length > 1);
     q('.kr-empty').textContent = list.length > 1 ? '' : opt.admin ? 'You are the only one here. Let people in from People → Waiting to join.' : 'You are in. Others will appear here. · മറ്റുള്ളവർ ഇവിടെ കാണാം.';
-    grid.dataset.n = Math.min(list.length, 9); fit(grid, list.length, !!sharer);
+    const nt = shown.length + (extra > 0 ? 1 : 0); grid.dataset.n = Math.min(nt, 9); fit(grid, nt, !!sharer);
     q('.kr-count b').textContent = list.length;
     // bar state
     const bar = q('.kr-bar'); const b = k => bar.querySelector(`[data-a="${k}"]`);
@@ -242,6 +262,7 @@ window.KRoom = (() => {
     mount, join, leave, endForAll,
     get inCall() { return !!call; },
     refresh: render,
+    send: d => { if (call) try { call.sendAppMessage(d, '*'); } catch (e) {} },
     muteAll: () => act('muteall'),
     setHand: up => { if (call && !!hands[call.participants().local.session_id] !== !!up) setHand(up, false); },
     /* the admin's console buttons, by member id */
