@@ -12,7 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/base.css?v=3">
 <link rel="stylesheet" href="css/knpl.css?v=15">
-<link rel="stylesheet" href="css/room.css?v=3">
+<link rel="stylesheet" href="css/room.css?v=4">
 </head>
 <body class="console">
 
@@ -128,7 +128,7 @@
 
           <!-- ASK -->
           <div class="card lc-panel tab-p active" data-panel="ask">
-            <div class="card-h"><h3>💡 Rules assistant <span class="private-tag">only you see this</span></h3></div>
+            <div class="card-h"><h3>💡 Rules assistant <span class="private-tag">only you see this</span></h3><button class="btn sm" id="aiClear" title="Clear the question and answer">🧹 Clear</button></div>
             <div class="ai-ask"><textarea id="aiQ" rows="2" placeholder="Type the question raised… (Enter to ask)"></textarea><button class="btn primary" id="aiAsk">Ask</button></div>
             <div id="aiOut" class="ai-out"><p class="muted small">Answers come only from the files in <b>Rules &amp; data</b> (Rule Book, Presenter Guide…), with the source shown. If it isn't in the rules, it says so.</p></div>
           </div>
@@ -142,7 +142,7 @@
 
           <!-- POLL -->
           <div class="card lc-panel tab-p" data-panel="poll">
-            <div class="card-h"><h3>📊 Poll</h3><span id="pollState" class="badge"></span></div>
+            <div class="card-h"><h3>📊 Poll</h3><div class="row-gap"><span id="pollState" class="badge"></span><button class="btn sm" id="pollClear" title="Take the poll off everyone's screen and start fresh">🧹 Clear</button></div></div>
             <div id="pollEdit">
               <input id="pollQ" placeholder="Question, e.g. Approve the revised fixture timings?">
               <div class="row-gap wrap" style="margin:6px 0">
@@ -162,7 +162,7 @@
 
           <!-- QUIZ -->
           <div class="card lc-panel tab-p" data-panel="quiz">
-            <div class="card-h"><h3>🧠 Quiz</h3><span id="quizState" class="badge"></span></div>
+            <div class="card-h"><h3>🧠 Quiz</h3><div class="row-gap"><span id="quizState" class="badge"></span><button class="btn sm" id="quizClear" title="Take the quiz off everyone's screen and start fresh">🧹 Clear</button></div></div>
             <div id="quizMake">
               <p class="muted small">Make a short quiz on what you presented. Members answer on their phones; you see the results live and can explain any point they got wrong.</p>
               <div class="muted small">Topics to cover</div>
@@ -443,6 +443,6 @@
 <script src="js/docs.js?v=5"></script>
 <script src="https://unpkg.com/@daily-co/daily-js"></script>
 <script src="js/room.js?v=2"></script>
-<script src="js/console.js?v=14"></script>
+<script src="js/console.js?v=15"></script>
 </body>
 </html>

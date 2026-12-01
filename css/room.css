@@ -146,3 +146,4 @@ body.incall .toast:not(.show){opacity:0}
 .kr-more b{font:800 28px Montserrat,sans-serif;color:var(--gold-2,#e5c158)}
 .kr-more span{font-size:12px;opacity:.85}
 .kr-more:hover{box-shadow:inset 0 0 0 2px var(--gold,#c9a227)}
+body.ptmode #pollClear,body.ptmode #quizClear{display:none!important}

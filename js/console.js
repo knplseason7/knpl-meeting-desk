@@ -593,6 +593,22 @@
   };
 
   /* ---------- quiz ---------- */
+  /* ---------- 🧹 Clear (admin): take it off everyone's screen and start fresh; results stay in the minutes ---------- */
+  const offScreen = names => { if (names.includes(scene)) sendScene('agenda'); };
+  $('aiClear').onclick = () => { $('aiQ').value = ''; $('aiOut').innerHTML = '<p class="muted small">Cleared. Type the next question above.</p>'; const m = cur && mt(cur); if (m && scene === 'answer') { (m.qa || []).forEach(x => x.shown = false); Store.save(); sendScene('agenda'); } $('aiQ').focus(); };
+  $('pollClear').onclick = () => {
+    const p = curPoll(); if (p && p.state === 'open' && !confirm('The poll is still open. Close it and clear it from everyone\'s screen?')) return;
+    if (p && p.state !== 'draft') { p.state = 'closed'; p.showResults = false; p.hidden = true; }
+    $('pollQ').value = ''; $('pollOpts').value = 'Yes\nNo\nAbstain'; Store.save(); renderPoll(); pushLive({ poll: null }); offScreen(['poll']); toast('🧹 Poll cleared.');
+  };
+  $('quizClear').onclick = async () => {
+    const m = mt(cur), q = curQuiz();
+    if (q && q.state === 'open' && !confirm('The quiz is still open. Close it and clear it from everyone\'s screen? Answers given so far stay in the results.')) return;
+    if (q && q.state === 'open') { try { await Store.call('quizClose', { meetingId: cur }); q.state = 'closed'; } catch (e) { toast(e.message); return; } }
+    if (q && q.state === 'draft') { q.questions = []; q.title = 'Quick quiz'; }
+    else (m.quizzes = m.quizzes || []).push({ id: Store.uid(), title: 'Quick quiz', questions: [], state: 'draft' });
+    m.explainShown = null; Store.save(); renderQuiz(); pushLive({ quiz: null }); offScreen(['quiz', 'quizres', 'explain']); toast('🧹 Quiz cleared – results are kept for the minutes.');
+  };
   const curQuiz = () => { const m = cur && mt(cur); return m ? (m.quizzes || []).slice(-1)[0] : null; };
   function renderTopics() {
     const m = mt(cur);
