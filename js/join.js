@@ -14,10 +14,13 @@
   let voted = load('knpl.md.voted', {}), seen = load('knpl.md.seen.' + mid, {});
   const ICON = window.KNPL_ROLE_ICON || {}, RML = window.KNPL_ROLE_ML || {};
 
+  const canZ = !!window.DecompressionStream; // big replies come gzip-compressed
   async function api(action, extra) {
     if (!BACKEND) throw new Error('This page is not set up yet. Please tell the KNPL committee.');
-    const r = await fetch(BACKEND, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action, meetingId: mid, deviceId: dev }, extra || {})) });
-    const o = await r.json(); if (!o.ok) throw new Error(o.error || 'Something went wrong'); return o;
+    const r = await fetch(BACKEND, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action, meetingId: mid, deviceId: dev, az: canZ ? 1 : 0 }, extra || {})) });
+    let o = await r.json();
+    if (o.z) o = JSON.parse(await new Response(new Blob([Uint8Array.from(atob(o.z), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+    if (!o.ok) throw new Error(o.error || 'Something went wrong'); return o;
   }
 
   /* ---------- identify (mail ID, given once) & Ask to join ---------- */

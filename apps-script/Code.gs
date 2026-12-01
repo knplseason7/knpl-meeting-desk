@@ -51,6 +51,8 @@ function doPost(e) {
   let req = {};
   try {
     req = JSON.parse(e.postData.contents || '{}');
+    if (req.z) { Object.assign(req, JSON.parse(unzipText(req.z))); delete req.z; } // compressed request from the Desk
+    AZ = !!req.az;
     if (PRESENTER.indexOf(req.action) >= 0) {
       const key = PropertiesService.getScriptProperties().getProperty('SECRET_KEY');
       if (!key || req.key !== key) {
@@ -124,7 +126,13 @@ function doPost(e) {
     return out({ ok: false, error: String(err && err.message || err) });
   }
 }
-function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+/* replies: big ones are gzip-compressed when the page can unpack them (faster on mobile data) */
+let AZ = false;
+function out(o) {
+  o.zv = 1; let t = JSON.stringify(o);
+  if (AZ && t.length > 3000) { try { t = JSON.stringify({ ok: o.ok, zv: 1, z: zipText(t) }); } catch (e) {} }
+  return ContentService.createTextOutput(t).setMimeType(ContentService.MimeType.JSON);
+}
 function locked(fn) { const l = LockService.getScriptLock(); l.waitLock(20000); try { return fn(); } finally { l.releaseLock(); } }
 
 /* ---------- presenter codes (made by the admin in Settings) ---------- */
@@ -148,6 +156,7 @@ function ptFind(tok) {
 }
 function presenterSet(req) {
   const props = PropertiesService.getScriptProperties(), mid = req.meetingId; if (!mid) throw new Error('No meeting.');
+  cache().remove('ptc_' + mid);
   const curTok = props.getProperty('ptcur_' + mid);
   if (curTok) { const old = ptFind(curTok); props.deleteProperty('pt_' + curTok); props.deleteProperty('ptcur_' + mid); if (old) cput('note_' + mid + '_' + old.dev, { type: 'presenterOff', at: Date.now() }, 7200); }
   if (req.remove) { patchLive(mid, { presenter: null }); return {}; }
@@ -176,8 +185,13 @@ function appendTo(name, row) { if (!cache().get('hd_' + name)) { headed(name); c
 function rows(name) { const sh = headed(name), n = sh.getLastRow(), w = SHEETS[name].length; return n < 2 ? [] : sh.getRange(2, 1, n - 1, w).getValues(); }
 function loadData() {
   const sh = sheet('_data'); const n = sh.getLastRow(); if (!n) return null;
-  const txt = sh.getRange(1, 1, n, 1).getValues().map(r => r[0]).join(''); return txt ? JSON.parse(txt) : null;
+  let txt = sh.getRange(1, 1, n, 1).getValues().map(r => r[0]).join(''); if (!txt) return null;
+  if (txt.slice(0, 4) === 'GZ1:') txt = unzipText(txt.slice(4));
+  return JSON.parse(txt);
 }
+/* data is stored gzip-compressed (about 5–8 times smaller); old uncompressed data still loads */
+function zipText(t) { return Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(t, 'application/json')).getBytes()); }
+function unzipText(z) { return Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(z), 'application/x-gzip')).getDataAsString('UTF-8'); }
 /* Merge by meeting: the newer copy of each meeting wins (moderator and presenter can work at the same time) */
 function mergeData(old, inc) {
   if (!old) return inc;
@@ -190,7 +204,9 @@ function mergeData(old, inc) {
   return out;
 }
 function writeData(data) {
-  const txt = JSON.stringify(data || {}); const chunks = [];
+  let txt = JSON.stringify(data || {}); const chunks = [];
+  try { const z = 'GZ1:' + zipText(txt); if (z.length < txt.length && unzipText(z.slice(4)) === txt) txt = z; } catch (e) {}
+  cache().remove('mids');
   for (let i = 0; i < txt.length; i += 45000) chunks.push([txt.slice(i, i + 45000)]);
   const sh = sheet('_data'); sh.clearContents(); if (chunks.length) sh.getRange(1, 1, chunks.length, 1).setValues(chunks);
 }
@@ -213,7 +229,11 @@ function toContact(r) {
   return { id: String(r[C.id]), name: r[C.name], whatsapp: String(r[C.whatsapp]), role: r[C.role], team: r[C.team], notes: r[C.notes], added: t(r[C.added]), source: r[C.source],
     regId: r[C.regId] || '', email: r[C.email] || '', emailAck: t(r[C.emailAck]) || '', photo: r[C.photo] || '', photoSrc: r[C.photoSrc] || '' };
 }
-function listContacts() { return rows('Contacts').filter(r => r[0]).map(toContact); }
+function listContacts() {
+  const c = cache().get('contacts_v2'); if (c) return JSON.parse(c);
+  const l = rows('Contacts').filter(r => r[0]).map(toContact); const t = JSON.stringify(l); if (t.length < 95000) cache().put('contacts_v2', t, 300); return l;
+}
+function bustContacts() { cache().remove('contacts_v2'); }
 function saveContacts(list) {
   return locked(() => {
     const sh = headed('Contacts'); const data = rows('Contacts'); const W = SHEETS.Contacts.length;
@@ -236,11 +256,11 @@ function saveContacts(list) {
       else { appends.push(row); byPh[last10(ph)] = -appends.length; }
     });
     if (appends.length) sh.getRange(sh.getLastRow() + 1, 1, appends.length, W).setValues(appends);
-    return listContacts();
+    bustContacts(); return listContacts();
   });
 }
 function deleteContact(id) {
-  locked(() => { const sh = headed('Contacts'); const data = rows('Contacts'); for (let i = data.length - 1; i >= 0; i--) if (String(data[i][0]) === String(id)) sh.deleteRow(i + 2); cache().remove('contacts_idx'); });
+  locked(() => { const sh = headed('Contacts'); const data = rows('Contacts'); for (let i = data.length - 1; i >= 0; i--) if (String(data[i][0]) === String(id)) sh.deleteRow(i + 2); cache().remove('contacts_idx'); bustContacts(); });
 }
 function findContact(id, phone, email) {
   const all = listContacts();
@@ -267,7 +287,7 @@ function patchLive(id, patch) {
     return st;
   });
 }
-function meetingExists(id) { const d = loadData() || {}; return (d.meetings || []).some(m => m.id === id); }
+function meetingExists(id) { let ids = cget('mids'); if (!ids) { ids = ((loadData() || {}).meetings || []).map(m => m.id); cput('mids', ids, 300); } return ids.indexOf(id) >= 0; }
 
 /* what members' phones and the shared screen read (every few seconds) */
 function mstate(req) {
@@ -293,7 +313,8 @@ function mstate(req) {
     if (res.me.status === 'approved' && base.state && !base.state.ended && !base.state.notStarted) {
       try { res.me.room = memberRoom(id, req.deviceId); } catch (e) { res.me.roomError = String(e.message || e); }
     }
-    const ptTok = PropertiesService.getScriptProperties().getProperty('ptcur_' + id); const pt = ptTok && ptFind(ptTok);
+    let ptTok = cache().get('ptc_' + id); if (ptTok == null) { ptTok = PropertiesService.getScriptProperties().getProperty('ptcur_' + id) || '-'; cache().put('ptc_' + id, ptTok, 10); } if (ptTok === '-') ptTok = '';
+    const pt = ptTok && ptFind(ptTok);
     if (pt && pt.dev === req.deviceId) res.me.ptok = ptTok;
     const q = res.state && res.state.quiz;
     if (q) { const r = cget('qa_' + q.id + '_' + req.deviceId); if (r) res.me.quiz = { answers: r.answers, score: q.state === 'closed' ? r.score : null, total: r.total }; }
@@ -303,7 +324,7 @@ function mstate(req) {
 /* the people let in (names and photos for the meeting tiles) */
 function roster(id) {
   const all = listContacts(); const by = {}; all.forEach(c => by[c.id] = c);
-  return rows('Checkins').filter(r => r[0] === id && r[8] === 'approved').map(r => { const c = by[String(r[1])] || {}; return { id: String(r[1]), name: r[2], role: r[3], team: r[4], photo: thumbOf(c) }; });
+  return listCheckins(id).filter(r => r.status === 'approved').map(r => { const c = by[r.contactId] || {}; return { id: r.contactId, name: r.name, role: r.role, team: r.team, photo: thumbOf(c) }; });
 }
 function pulse(req) {
   const id = req.meetingId;
@@ -339,7 +360,7 @@ function profileSave(req) {
     const sh = headed('Contacts'); const data = rows('Contacts');
     const i = data.findIndex(r => String(r[0]) === c.id); if (i < 0) throw new Error('Not found.');
     sh.getRange(i + 2, C.email + 1, 1, 2).setValues([[email, new Date()]]);
-  });
+  }); bustContacts();
   return { contact: pub(Object.assign(c, { email, emailAck: Date.now() })) };
 }
 
@@ -360,6 +381,7 @@ function syncPhotos() {
       sh.getRange(i + 2, C.photo + 1).setValue(url); done++;
     } catch (e) { failed.push(r[C.name]); }
   }
+  if (done) bustContacts();
   return { done, failed, left };
 }
 
@@ -379,7 +401,7 @@ function checkin(req) {
     if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email)) throw new Error('Please enter a valid mail ID.');
     const other = listContacts().find(x => x.id !== c.id && String(x.email || '').toLowerCase() === email);
     if (other) throw new Error('This mail ID is already registered for another member. Please use your own mail ID.');
-    locked(() => { const sh = headed('Contacts'); const data = rows('Contacts'); const i = data.findIndex(r => String(r[0]) === c.id); if (i >= 0) sh.getRange(i + 2, C.email + 1, 1, 2).setValues([[email, new Date()]]); });
+    locked(() => { const sh = headed('Contacts'); const data = rows('Contacts'); const i = data.findIndex(r => String(r[0]) === c.id); if (i >= 0) sh.getRange(i + 2, C.email + 1, 1, 2).setValues([[email, new Date()]]); }); bustContacts();
     c.email = email; c.emailAck = Date.now();
   }
   if (!c.emailAck || !c.email) return { needMail: true, contact: pub(c) };
@@ -392,7 +414,7 @@ function checkin(req) {
     }
     sh.appendRow([req.meetingId, c.id, c.name, c.role, c.team || '', c.whatsapp, String(req.deviceId || '').slice(0, 60), new Date(), 'waiting', c.email, '']);
   });
-  cput('st_' + req.meetingId + '_' + req.deviceId, status); cache().remove('ms_' + req.meetingId);
+  cput('st_' + req.meetingId + '_' + req.deviceId, status); bustCk(req.meetingId);
   return { contact: pub(c), status };
 }
 /* attendance: marked automatically when a member enters the meeting room */
@@ -400,12 +422,12 @@ function joined(req) {
   const k = 'jn_' + req.meetingId + '_' + req.deviceId; if (cache().get(k)) return {};
   // one cell per person, no lock – many people enter at the same moment
   const data = rows('Checkins'); const i = data.findIndex(r => r[0] === req.meetingId && r[6] === req.deviceId && r[8] === 'approved');
-  if (i >= 0) { if (!data[i][10]) sheet('Checkins').getRange(i + 2, 11).setValue(new Date()); cache().put(k, '1', 21600); }
+  if (i >= 0) { if (!data[i][10]) { sheet('Checkins').getRange(i + 2, 11).setValue(new Date()); bustCk(req.meetingId); } cache().put(k, '1', 21600); }
   return {};
 }
 /* the admin is marked present (and let in) as soon as the admin console opens the meeting */
 function modCheckin(req) {
-  const c = findContact(req.contactId, null); if (!c) throw new Error('Moderator not found in People.');
+  const c = findContact(req.contactId, null); if (!c) throw new Error('Admin not found in People.');
   const dev = 'moderator-console';
   locked(() => {
     const sh = headed('Checkins'); const data = rows('Checkins');
@@ -413,6 +435,7 @@ function modCheckin(req) {
     if (i >= 0) { sh.getRange(i + 2, 9).setValue('approved'); return; }
     sh.appendRow([req.meetingId, c.id, c.name, c.role, c.team || '', c.whatsapp, dev, new Date(), 'approved', c.email || '', new Date()]);
   });
+  bustCk(req.meetingId);
   return { list: listCheckins(req.meetingId) };
 }
 /* admin lets people in (Admit / Deny), or removes them from the call */
@@ -423,10 +446,15 @@ function approve(req) {
     const sh = headed('Checkins'); const data = rows('Checkins');
     data.forEach((r, i) => { if (r[0] === mid && ids.indexOf(String(r[1])) >= 0) { sh.getRange(i + 2, 9).setValue(st); cput('st_' + mid + '_' + r[6], st); if (st !== 'approved') cache().remove('rt_' + mid + '_' + r[6]); } });
   });
-  cache().remove('ms_' + mid);
+  bustCk(mid);
   return { list: listCheckins(mid) };
 }
+function bustCk(id) { cache().removeAll(['ck_' + id, 'ms_' + id]); }
 function listCheckins(id) {
+  const c = cget('ck_' + id); if (c) return c;
+  const l = listCheckinsRaw(id); cput('ck_' + id, l, 15); return l;
+}
+function listCheckinsRaw(id) {
   return rows('Checkins').filter(r => r[0] === id).map(r => ({ contactId: String(r[1]), name: r[2], role: r[3], team: r[4], whatsapp: String(r[5]), dev: r[6], at: r[7] instanceof Date ? r[7].getTime() : r[7], status: r[8] || 'approved', email: r[9] || '', joined: r[10] instanceof Date ? r[10].getTime() : (r[10] || '') }));
 }
 
@@ -442,6 +470,10 @@ function vote(req) {
   return {};
 }
 function results(pollId) {
+  const c = cget('res_' + pollId); if (c) return c;
+  const r = resultsRaw(pollId); cput('res_' + pollId, r, 3); return r;
+}
+function resultsRaw(pollId) {
   const counts = {}; let total = 0;
   rows('Votes').forEach(r => { if (r[1] === pollId) { counts[r[2]] = (counts[r[2]] || 0) + 1; total++; } });
   return { counts, total };
@@ -504,6 +536,10 @@ function quizSubmit(req) {
   return { saved: true };
 }
 function quizResults(quizId) {
+  const c = cget('qr_' + quizId); if (c) return c;
+  const r = quizResultsRaw(quizId); const t = JSON.stringify(r); if (t.length < 95000) cache().put('qr_' + quizId, t, 4); return r;
+}
+function quizResultsRaw(quizId) {
   const key = quizKey(quizId) || []; const rs = rows('QuizAnswers').filter(r => r[1] === quizId);
   const questions = key.map((k, i) => {
     const counts = [0, 0, 0, 0, 0, 0]; let correct = 0;

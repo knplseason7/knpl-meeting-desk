@@ -29,15 +29,31 @@ const Store = (() => {
     catch (e) { toast('Browser storage is full – connect the Google Sheet or download a backup.'); }
   }
 
+  /* gzip both ways once the Apps Script says it understands it (zv) – big saves and loads become 5–8× smaller */
+  const canZ = !!(window.CompressionStream && window.DecompressionStream && window.TextEncoder);
+  let zOK = false;
+  async function gz(str) {
+    const buf = new Uint8Array(await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+    let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000)); return btoa(bin);
+  }
+  async function gunz(b64) {
+    const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  }
   async function call(action, payload = {}) {
     if (window.TD_DEMO && window.DemoAPI) return DemoAPI.call(action, payload);
     if (!conn.url) throw new Error('Google Sheet is not connected (Settings).');
+    const head = { action, key: conn.key, code: conn.code || '', ptok: conn.ptok || '', az: canZ ? 1 : 0 };
+    let body = JSON.stringify(Object.assign({}, head, payload));
+    if (canZ && zOK && body.length > 3000 && !/upload/i.test(action)) { try { body = JSON.stringify(Object.assign(head, { z: await gz(JSON.stringify(payload)) })); } catch (e) {} }
     const res = await fetch(conn.url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // simple request: no CORS preflight
-      body: JSON.stringify(Object.assign({ action, key: conn.key, code: conn.code || '', ptok: conn.ptok || '' }, payload))
+      body
     });
     let out; try { out = await res.json(); } catch (e) { throw new Error('The Apps Script did not answer properly – check the Web App URL and that it is deployed for "Anyone".'); }
+    if (out.zv) zOK = true;
+    if (out.z) { try { out = JSON.parse(await gunz(out.z)); } catch (e) { throw new Error('Could not read the reply – please reload.'); } }
     if (!out.ok) throw new Error(out.error || 'Request failed');
     return out;
   }

@@ -400,6 +400,9 @@
     try {
       const o = await Store.call('pulse', { meetingId: m.id, pollId: p && p.state !== 'draft' ? p.id : '', quizId: q && q.state !== 'draft' ? q.id : '' });
       adoptRemote(m, o.live);
+      // nothing new since the last check → keep the screen as it is (no redraw, no flicker)
+      const sig = JSON.stringify([m.id, o.checkins, o.hands, o.questions, o.results, o.quiz, o.live && o.live.presenter]);
+      if (sig === pulse._sig) return; pulse._sig = sig;
       remoteAtt = o.checkins || []; m.attCount = attPeople().length; renderAtt();
       hands = o.hands || []; renderHands();
       if (o.questions) { questions = o.questions; renderQs(); }

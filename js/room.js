@@ -73,6 +73,8 @@ window.KRoom = (() => {
 
   /* ---------- join / leave ---------- */
   async function join(pass) {
+    // the call engine loads in the background (so the page opens fast); wait for it here if needed
+    for (let i = 0; !window.Daily && i < 100; i++) await new Promise(r => setTimeout(r, 150));
     if (!window.Daily) throw new Error('The meeting room could not load. Check the internet and reload the page.');
     if (call) return;
     leaving = false; tiles = {}; audios = {}; hands = {}; chat = []; unread = 0;
