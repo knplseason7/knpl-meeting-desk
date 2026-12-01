@@ -22,7 +22,7 @@
   const titleCase = n => String(n || '').trim().replace(/\s+/g, ' ').split(' ').map(w => w.length <= 2 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1).toLowerCase()).join(' ');
   const myId = (() => { let v = sessionStorage.getItem('knpl.md.cid'); if (!v) { v = Math.random().toString(36).slice(2, 9); sessionStorage.setItem('knpl.md.cid', v); } return v; })();
   let ME = null; // presenter signed in with a code: {name, role, code}
-  const meRole = () => ME ? ME.role : $('meRole').value;
+  const meRole = () => { const r = ME ? ME.role : $('meRole').value; return r === 'Moderator' ? 'Admin' : r; };
   const pmode = () => !!ME;
   let PT = null; // presenter pass for one meeting
   const mine = m => !ME || ME.role === 'Moderator' || m.ownerCode === ME.code || [m.presenter, m.moderator].some(n => n && n.trim().toLowerCase() === ME.name.trim().toLowerCase());
@@ -67,20 +67,19 @@
         <div class="m-top"><span class="m-type">${esc(m.type)}</span>${m.id === cur ? '<span class="badge absent">● LIVE</span>' : m.date === today() ? '<span class="badge present">Today</span>' : ''}</div>
         ${m.heading ? `<div class="m-heading">${esc(m.heading)}</div>` : ''}
         <h3>${esc(m.title)}</h3>
-        <div class="muted small">📅 ${fmtD(m.date)} · ⏰ ${fmtT(m.time)} · ${m.dur || 60} min${m.presenter ? ' · 🎤 ' + esc(m.presenter) : ''}${m.moderator ? ' · 🛡 ' + esc(m.moderator) : ''}</div>
+        <div class="muted small">📅 ${fmtD(m.date)} · ⏰ ${fmtT(m.time)} · ${m.dur || 60} min${m.presenter ? ' · 🎤 ' + esc(m.presenter) : ''}${m.moderator ? ' · 🛡 Admin ' + esc(m.moderator) : ''}</div>
         ${(m.timeHistory || []).length ? `<div class="small m-resched">⏰ Rescheduled from ${fmtD(m.timeHistory.slice(-1)[0].date)} ${fmtT(m.timeHistory.slice(-1)[0].time)}</div>` : ''}
         <ol class="m-agenda">${(m.agenda || []).slice(0, 6).map(a => `<li>${esc(a.t)}</li>`).join('')}</ol>
         <div class="small muted">👥 ${inv ? inv + ' invited' : 'No invitees yet'}${m.attCount ? ' · ✅ ' + m.attCount + ' attended' : ''}</div>
         <div class="row-gap wrap">
           <button class="btn primary sm" data-open="${m.id}">▶ Open console</button>
           <button class="btn sm gold" data-share="${m.id}">📲 Share</button>
-          ${m.meet ? `<button class="btn sm" data-joinmeet="${m.id}">🎥 Meet</button>` : `<button class="btn sm" data-mkmeet="${m.id}">🎥 Create Meet</button>`}
           <button class="btn sm" data-edit="${m.id}">✏️ Edit / timing</button>
           ${m.mom ? `<button class="btn sm" data-mom="${m.id}">📄 Minutes</button>` : ''}
           ${m.guide ? `<button class="btn sm" data-guide="${m.id}">📘 Guide</button>` : ''}
         </div></div>`;
     };
-    $('meetingList').innerHTML = (ME ? `<div class="p-hello">${ME.role === 'Moderator' ? '🛡' : '🎤'} Your meetings as <b>${esc(ME.role)}</b> – ${esc(ME.name)}. Press <b>+ New meeting</b> to plan one; the Google Meet link is made by knplone@gmail.com automatically.</div>` : '') + (up.length ? `<h2 class="sec">Upcoming</h2><div class="m-grid">${up.map(card).join('')}</div>` : `<div class="empty welcome">No upcoming meetings yet.<br>Press <b>+ New meeting</b> to plan one – heading, agenda, invitees and the Meet link.</div>`) +
+    $('meetingList').innerHTML = (ME ? `<div class="p-hello">${ME.role === 'Moderator' ? '🛡' : '🎤'} Your meetings as <b>${esc(ME.role === 'Moderator' ? 'Admin' : ME.role)}</b> – ${esc(ME.name)}. Press <b>+ New meeting</b> to plan one; the meeting room opens on this page when you start the meeting.</div>` : '') + (up.length ? `<h2 class="sec">Upcoming</h2><div class="m-grid">${up.map(card).join('')}</div>` : `<div class="empty welcome">No upcoming meetings yet.<br>Press <b>+ New meeting</b> to plan one – heading, agenda and invitees.</div>`) +
       (past.length ? `<h2 class="sec">Past meetings</h2><div class="m-grid">${past.map(card).join('')}</div>` : '');
   }
   $('meetingList').onclick = async e => {
@@ -106,7 +105,7 @@
     const m = editing || { heading: S().settings.heading, type: 'Franchise Owners', date: today(), time: '20:30', dur: 60, presenter: ME && ME.role === 'Presenter' ? ME.name : S().settings.presenter, moderator: fixedMod() ? fixedMod().name : ME && ME.role === 'Moderator' ? ME.name : '', agenda: [{ t: 'Welcome & opening remarks' }] };
     ['heading', 'title', 'subheading', 'type', 'presenter', 'moderator', 'date', 'time', 'dur', 'meet'].forEach(k => mForm[k].value = m[k] ?? '');
     $('agRows').innerHTML = ''; (m.agenda || []).forEach(agRow); if (!(m.agenda || []).length) agRow();
-    if (fixedMod()) { mForm.moderator.value = fixedMod().name; } mForm.moderator.readOnly = !!fixedMod(); mForm.moderator.title = fixedMod() ? 'Fixed in Settings → Moderator for all meetings' : '';
+    if (fixedMod()) { mForm.moderator.value = fixedMod().name; } mForm.moderator.readOnly = !!fixedMod(); mForm.moderator.title = fixedMod() ? 'Fixed in Settings → Admin for all meetings' : '';
     $('mDlgTitle').textContent = id ? 'Edit meeting / change timing' : 'New meeting'; $('mDelete').classList.toggle('hidden', !id || pmode());
     mDlg.showModal();
   }
@@ -132,7 +131,7 @@
     if (retimed) {
       if (m.eventId && Store.conn.url) { try { await Store.call('createMeet', { title: 'KNPL – ' + m.title, heading: m.heading, date: m.date, time: m.time, dur: m.dur, eventId: m.eventId, guests: guestsOf(m) }); toast('Calendar event updated – invitees get the new time by mail.'); } catch (err) { toast('Calendar not updated: ' + err.message, 5000); } }
       openShare(m, 'update', true);
-    } else toast(editing ? 'Meeting saved.' : 'Meeting created. Next: 🎥 Create Meet and 📲 Share the invitation.', 4500);
+    } else toast(editing ? 'Meeting saved.' : 'Meeting created. Next: 📲 Share the invitation.', 4500);
   };
   $('mDelete').onclick = () => { if (!editing || !confirm('Delete this meeting, its minutes and quiz?')) return; (S().deleted = S().deleted || []).push(editing.id); S().meetings = S().meetings.filter(m => m !== editing); if (cur === editing.id) cur = null; Store.save(); mDlg.close(); renderMeetings(); };
 
@@ -254,10 +253,10 @@
   function template(m, type) {
     const head = [m.heading ? `*🏏 ${m.heading}*` : '*🏏 KNPL Meeting*', `*${m.title}*`];
     const when = `📅 ${fmtD(m.date)} · ⏰ ${fmtT(m.time)} (${m.dur || 60} min)`;
-    const meet = ['🎥 Join only through your personal link below – no separate Meet link is shared.', '🎥 താഴെയുള്ള നിങ്ങളുടെ ലിങ്ക് വഴി മാത്രം ചേരുക – പ്രത്യേക Meet ലിങ്ക് അയക്കുന്നില്ല.'].join('\n');
+    const meet = ['🎥 The meeting is held on the KNPL Meeting Desk – just open the link below.', '🎥 മീറ്റിംഗ് KNPL Meeting Desk-ലാണ് – താഴെയുള്ള ലിങ്ക് തുറന്നാൽ മതി.'].join('\n');
     const sign = ['', 'With Regards,', 'Team KNPL'];
     if (type === 'invite') return [...head, m.subheading || '', '', 'Dear {name}, you are invited to this KNPL meeting.', 'പ്രിയ {name}, ഈ KNPL മീറ്റിംഗിലേക്ക് താങ്കളെ സ്നേഹപൂർവ്വം ക്ഷണിക്കുന്നു.', '', when, meet, '',
-      'Please open your link 10 minutes early and check in with your meeting mail ID.', 'ദയവായി 10 മിനിറ്റ് മുൻപേ ലിങ്ക് തുറന്ന് മീറ്റിംഗ് മെയിൽ ഐഡിയോടെ ചെക്ക്-ഇൻ ചെയ്യുക.', 'When the moderator lets you in, the Join Google Meet button appears on the same page.', 'മോഡറേറ്റർ അനുവദിക്കുമ്പോൾ അതേ പേജിൽ Join Google Meet ബട്ടൺ വരും.', '✅ {link}', '',
+      'Open the link 10 minutes early, enter your mail ID (first time only) and tap Ask to join.', '10 മിനിറ്റ് മുൻപേ ലിങ്ക് തുറന്ന് മെയിൽ ഐഡി നൽകി (ആദ്യ തവണ മാത്രം) Ask to join അമർത്തുക.', 'When the admin lets you in, you are in the meeting on the same page.', 'അഡ്മിൻ അനുവദിക്കുമ്പോൾ അതേ പേജിൽ മീറ്റിംഗിൽ പ്രവേശിക്കും.', '✅ {link}', '',
       agendaTxt(m) ? '*Agenda / അജണ്ട*\n' + agendaTxt(m) : '', ...sign].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
     if (type === 'update') { const o = (m.timeHistory || []).slice(-1)[0];
       return [`*⏰ Timing update – ${m.title}*`, m.heading || '', '', 'Dear {name}, the KNPL meeting has been rescheduled.', 'പ്രിയ {name}, KNPL മീറ്റിംഗിന്റെ സമയം മാറ്റിയിരിക്കുന്നു.', '',
@@ -265,10 +264,10 @@
         'Please note the new time. Sorry for the change.', 'പുതിയ സമയം ശ്രദ്ധിക്കുക. മാറ്റത്തിന് ക്ഷമ ചോദിക്കുന്നു.', '✅ {link}', ...sign].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n'); }
     if (type === 'remind') return [`*🔔 Starting soon – ${m.title}*`, '', `Dear {name}, the KNPL meeting starts at ${fmtT(m.time)}${m.date === today() ? ' today' : ' on ' + fmtD(m.date)}.`, `പ്രിയ {name}, KNPL മീറ്റിംഗ് ${m.date === today() ? 'ഇന്ന് ' : fmtD(m.date) + ' '}${fmtT(m.time)}-ന് തുടങ്ങും.`, '', meet, '✅ {link}', '',
       'Please keep your mic muted unless you are asked to speak.', 'സംസാരിക്കാൻ അവസരം കിട്ടുമ്പോഴല്ലാതെ മൈക്ക് മ്യൂട്ട് ചെയ്യുക.', ...sign].join('\n');
-    if (type === 'checkin') return [`*✅ Check in – ${m.title}*`, '', 'Dear {name}, please tap your link to mark attendance.', 'പ്രിയ {name}, ഹാജർ രേഖപ്പെടുത്താൻ താഴെയുള്ള ലിങ്ക് ടാപ്പ് ചെയ്യുക.', 'Keep it open to raise your hand, vote and take the quiz.', 'കൈ ഉയർത്താനും വോട്ട് ചെയ്യാനും ക്വിസിൽ പങ്കെടുക്കാനും ഇത് തുറന്നുവെക്കുക.', '✅ {link}', ...sign].join('\n');
-    if (type === 'profile') return ['*🏏 KNPL – your meeting mail ID*', '', 'Dear {name}, KNPL meetings are held on Google Meet.', 'പ്രിയ {name}, KNPL മീറ്റിംഗുകൾ Google Meet-ലാണ് നടക്കുന്നത്.',
+    if (type === 'checkin') return [`*🎥 Join now – ${m.title}*`, '', 'Dear {name}, the KNPL meeting has started.', 'പ്രിയ {name}, KNPL മീറ്റിംഗ് തുടങ്ങി.', 'Tap the link and Ask to join – your attendance is marked when you enter.', 'ലിങ്ക് തുറന്ന് Ask to join അമർത്തുക – പ്രവേശിക്കുമ്പോൾ ഹാജർ രേഖപ്പെടുത്തും.', '✅ {link}', ...sign].join('\n');
+    if (type === 'profile') return ['*🏏 KNPL – your meeting mail ID*', '', 'Dear {name}, KNPL meetings are held on the KNPL Meeting Desk.', 'പ്രിയ {name}, KNPL മീറ്റിംഗുകൾ KNPL Meeting Desk-ലാണ് നടക്കുന്നത്.',
       'Please open your KNPL profile and add the mail ID (Gmail) you will use for all KNPL meetings.', 'എല്ലാ KNPL മീറ്റിംഗുകൾക്കും ഉപയോഗിക്കുന്ന മെയിൽ ഐഡി (Gmail) നിങ്ങളുടെ KNPL പ്രൊഫൈലിൽ ചേർക്കുക.',
-      'Meeting invitations will come to this mail ID, and you can join without waiting to be admitted.', 'മീറ്റിംഗ് ക്ഷണം ഈ മെയിലിൽ ലഭിക്കും, കാത്തുനിൽക്കാതെ നേരിട്ട് ചേരാം.', '', '👤 {plink}', '', 'It takes less than a minute.', 'ഒരു മിനിറ്റ് പോലും വേണ്ട.', '', 'With Regards,', 'Team KNPL'].join('\n');
+      'After that, you join every meeting with just this mail ID.', 'അതിനുശേഷം ഈ മെയിൽ ഐഡി മാത്രം നൽകി എല്ലാ മീറ്റിംഗിലും ചേരാം.', '', '👤 {plink}', '', 'It takes less than a minute.', 'ഒരു മിനിറ്റ് പോലും വേണ്ട.', '', 'With Regards,', 'Team KNPL'].join('\n');
     if (type === 'guide') return [`*📘 Malayalam guide – ${m.title}*`, '', `Dear {name}, the guide from the KNPL meeting on ${fmtD(m.date)} is ready.`, `പ്രിയ {name}, ${fmtD(m.date)}-ലെ KNPL മീറ്റിംഗിന്റെ മലയാളം ഗൈഡ് തയ്യാറാണ്.`, 'Please read it, especially if you could not attend.', 'മീറ്റിംഗിൽ പങ്കെടുക്കാൻ കഴിയാത്തവർ പ്രത്യേകിച്ചും ഇത് വായിക്കുക.', m.guideUrl ? '📘 ' + m.guideUrl : '📘 (PDF attached)', ...sign].join('\n');
     return '';
   }
@@ -334,18 +333,19 @@
   /* ================= LIVE ================= */
   let timerT = null, pulseT = null, scene = 'welcome', remoteAtt = [], hands = [], lastHandsN = 0, applied = 0;
   function openLive(id) {
+    if (KRoom.inCall && roomMid && roomMid !== id) { KRoom.leave(); roomMid = null; }
     cur = id; const m = mt(id); if (!m.startedAt || m.date !== today()) m.startedAt = Date.now(); m.current = m.current || 0; Store.save();
     show('live'); pushLive(); sendScene('welcome');
     const fm = fixedMod();
     if (fm && !PT && Store.conn.url) { if (m.moderator !== fm.name) { m.moderator = fm.name; Store.save(); }
-      Store.call('modCheckin', { meetingId: id, contactId: fm.id }).then(o => { remoteAtt = o.list || remoteAtt; renderAtt(); toast(`🛡 ${first(fm.name)} marked present as moderator${fm.team ? ' · ' + fm.team : ''}.`, 4000); }).catch(e => toast(e.message, 4000)); }
+      Store.call('modCheckin', { meetingId: id, contactId: fm.id }).then(o => { remoteAtt = o.list || remoteAtt; renderAtt(); toast(`🛡 ${first(fm.name)} marked present as admin${fm.team ? ' · ' + fm.team : ''}.`, 4000); }).catch(e => toast(e.message, 4000)); }
   }
   function renderLive() {
     const m = cur && mt(cur);
     $('liveEmpty').classList.toggle('hidden', !!m); $('liveWrap').classList.toggle('hidden', !m); $('lcBottom').classList.toggle('hidden', !m);
     if (!m) return;
     $('lcHeading').textContent = [m.heading, m.type].filter(Boolean).join(' · '); $('lcTitle').textContent = m.title; $('lcWhen').textContent = `${fmtD(m.date)} · ${fmtT(m.time)} · ${m.dur} min · you are the ${meRole()}`;
-    renderAgenda(); renderPoll(); renderQuiz(); renderAtt(); renderHands(); renderTopics();
+    renderAgenda(); renderPoll(); renderQuiz(); renderAtt(); renderHands(); renderTopics(); roomUi();
     clearInterval(timerT); timerT = setInterval(() => { const s = Math.max(0, Math.floor((Date.now() - (m.startedAt || Date.now())) / 1000)); $('lcTimer').textContent = `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; }, 1000);
     clearInterval(pulseT); pulseT = setInterval(pulse, 3000); pulse();
     document.querySelectorAll('#sceneBar button').forEach(b => b.classList.toggle('active', b.dataset.scene === scene));
@@ -353,8 +353,8 @@
   /* right-hand tabs (laptop) and bottom bar (phone) */
   function setTab(t) { document.querySelectorAll('#lcTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t)); document.querySelectorAll('.tab-p').forEach(p => p.classList.toggle('active', p.dataset.panel === t)); }
   $('lcTabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); };
-  $('lcBottom').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; document.body.dataset.m = b.dataset.m; document.querySelectorAll('#lcBottom button').forEach(x => x.classList.toggle('active', x === b)); if (!['agenda', 'scenes'].includes(b.dataset.m)) setTab(b.dataset.m); window.scrollTo(0, 0); };
-  document.body.dataset.m = 'agenda';
+  $('lcBottom').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; document.body.dataset.m = b.dataset.m; document.querySelectorAll('#lcBottom button').forEach(x => x.classList.toggle('active', x === b)); if (!['agenda', 'scenes', 'room'].includes(b.dataset.m)) setTab(b.dataset.m); window.scrollTo(0, 0); };
+  document.body.dataset.m = 'room';
 
   function renderAgenda() {
     const m = mt(cur);
@@ -419,9 +419,38 @@
   $('lcOpenScreen').onclick = () => {
     window.open('screen.html?m=' + encodeURIComponent(cur), 'knpl-screen', 'width=1280,height=760');
     setTimeout(() => sendScene(scene), 900);
-    toast('In Google Meet: Present now → A tab/window → "KNPL Meeting Screen". On a phone, open the screen and use Meet → Share screen.', 8000);
+    toast('To show it to everyone: in the meeting room tap Present now → choose the "KNPL Meeting Screen" window.', 7000);
   };
-  $('lcJoinMeet').onclick = () => { const m = mt(cur); m.meet ? window.open(m.meet, '_blank', 'noopener') : createMeet(m).then(renderLive); };
+  /* ---------- meeting room: the admin joins the call on this page ---------- */
+  let roomMid = null;
+  const roomInfo = uid => { const c = contact(uid); return c ? { name: c.name, photo: c.photo || driveThumb(c.photoSrc) || '', team: c.team, role: c.role } : {}; };
+  const roomWaiting = () => remoteAtt.filter(p => p.status === 'waiting').map(p => Object.assign({ photo: roomInfo(p.contactId).photo }, p));
+  function roomUi() {
+    const inCall = !!roomMid && roomMid === cur;
+    $('lcRoom').classList.toggle('hidden', !!PT);
+    $('lcRoomPre').classList.toggle('hidden', inCall); $('lcRoomBox').classList.toggle('hidden', !inCall);
+  }
+  $('lcRoomJoin').onclick = async () => {
+    const m = mt(cur); if (!m) return;
+    if (!Store.conn.url) { $('lcRoomMsg').textContent = 'Connect the backend first (Settings).'; return; }
+    if (KRoom.inCall) await KRoom.leave();
+    $('lcRoomJoin').disabled = true; $('lcRoomMsg').style.color = '#b8c6de'; $('lcRoomMsg').textContent = 'Opening the meeting room…';
+    try {
+      const fm = fixedMod(), nm = fm ? fm.name : ME ? ME.name : (S().settings.presenter || 'Admin');
+      const pass = await Store.call('roomAdmin', { meetingId: cur, name: nm, contactId: fm ? fm.id : 'admin' });
+      roomMid = cur;
+      KRoom.mount($('lcRoomBox'), { admin: true, title: m.title, name: nm, toast, info: roomInfo, waiting: roomWaiting,
+        onAdmit: (ids, st) => approveIds(ids || roomWaiting().map(p => p.contactId), st),
+        onRemove: uid => { if (uid && remoteAtt.some(r => r.contactId === String(uid))) approveIds([String(uid)], 'removed'); },
+        onLower: uid => { const r = remoteAtt.find(x => x.contactId === String(uid)); if (r && hands.some(h => h.dev === r.dev)) handSet(r.dev, 'done'); },
+        onEnd: async () => { try { await Store.call('roomEject', { meetingId: cur }); } catch (e) {} sendScene('thanks'); toast('📞 Call ended for everyone. Next: 📄 Minutes.', 5000); },
+        onLeft: why => { roomMid = null; roomUi(); $('lcRoomJoin').textContent = '▶ Rejoin'; if (why === 'error') { $('lcRoomMsg').style.color = ''; $('lcRoomMsg').textContent = 'The call was disconnected. Tap Rejoin.'; } } });
+      roomUi(); await KRoom.join(pass); $('lcRoomMsg').textContent = '';
+      $('lcRoom').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (e) { roomMid = null; roomUi(); $('lcRoomMsg').style.color = ''; $('lcRoomMsg').textContent = e.message; }
+    $('lcRoomJoin').disabled = false;
+  };
+  window.addEventListener('beforeunload', e => { if (KRoom.inCall) { e.preventDefault(); e.returnValue = ''; } });
   $('lcCheckinWa').onclick = () => openShare(mt(cur), 'checkin');
   $('sceneBar').onclick = e => { const b = e.target.closest('button[data-scene]'); if (b) sendScene(b.dataset.scene); };
   if (chan) chan.onmessage = e => { if (e.data && e.data.type === 'hello') sendScene(scene, true); };
@@ -506,7 +535,7 @@
     $('handList').innerHTML = n ? hands.slice().sort((a, b) => a.at - b.at).map((h, i) => `<div class="hand ${h.state}">
         <span class="h-n">${i + 1}</span>${av(contact((remoteAtt.find(r => r.dev === h.dev) || {}).contactId) || S().contacts.find(c => c.name === h.name) || { name: h.name })}<div class="h-body"><b>${esc(h.name)}</b><small>${esc(h.role || '')}${h.team ? ' · ' + esc(h.team) : ''} · ${new Date(h.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</small>${h.q ? `<div class="h-q">“${esc(h.q)}”</div>` : ''}</div>
         <div class="h-act">${h.state === 'floor' ? '<span class="badge present">🎤 Speaking</span>' : `<button class="btn sm primary" data-floor="${esc(h.dev)}">🎤 Give floor</button>`}
-        <button class="btn sm" data-mute="${esc(h.dev)}" title="Ask to mute">🔇</button><button class="btn sm" data-done="${esc(h.dev)}" title="Lower hand">✓</button>${h.q ? `<button class="btn sm" data-hq="${esc(h.q)}" title="Ask the rules assistant">💡</button>` : ''}</div></div>`).join('')
+        <button class="btn sm" data-mute="${esc(h.dev)}" title="Mute">🔇</button><button class="btn sm" data-done="${esc(h.dev)}" title="Lower hand">✓</button>${h.q ? `<button class="btn sm" data-hq="${esc(h.q)}" title="Ask the rules assistant">💡</button>` : ''}</div></div>`).join('')
       : '<p class="muted small">No hands raised. Members tap ✋ on their phone.</p>';
   }
   async function handSet(dev, state) {
@@ -515,13 +544,13 @@
   }
   $('handList').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.floor) { handSet(b.dataset.floor, 'floor'); toast('Told them to unmute and speak. If Meet audio lock is on, switch "Turn on their microphone" on.', 5000); }
-    if (b.dataset.mute) { handSet(b.dataset.mute, 'mute'); toast('Asked to mute. You can also mute them in Meet: People → 🔇.', 4000); }
+    if (b.dataset.floor) { handSet(b.dataset.floor, 'floor'); toast('Asked them to unmute and speak.', 3500); }
+    if (b.dataset.mute) { const cid = (remoteAtt.find(r => r.dev === b.dataset.mute) || {}).contactId; if (!(cid && KRoom.byUser(cid, 'mute'))) { handSet(b.dataset.mute, 'mute'); toast('Asked to mute.'); } }
     if (b.dataset.done) handSet(b.dataset.done, 'done');
     if (b.dataset.hq) { $('aiQ').value = b.dataset.hq; setTab('ask'); if (document.body.dataset.m) $('lcBottom').querySelector('[data-m=ask]').click(); ask($('aiQ'), $('aiOut'), true); }
   };
   $('muteAll2').onclick = () => $('muteAll').click();
-  $('muteAll').onclick = () => { pushLive({ muteAllAt: Date.now() }); toast('Everyone is asked to mute. In Meet: People → Mute all.', 4500); };
+  $('muteAll').onclick = () => { if (KRoom.inCall) KRoom.muteAll(); else { pushLive({ muteAllAt: Date.now() }); toast('Everyone is asked to mute.'); } };
   $('handsClear').onclick = () => { if (confirm('Lower all hands?')) handSet('', 'clear'); };
 
   /* ---------- polls ---------- */
@@ -630,7 +659,8 @@
   /* ---------- attendance ---------- */
   function attPeople() {
     const m = mt(cur), seen = new Set(), out = [];
-    remoteAtt.filter(p => p.status === 'approved').forEach(p => { if (seen.has(p.contactId)) return; seen.add(p.contactId); out.push(p); });
+    const anyJoined = remoteAtt.some(p => p.joined && p.dev !== 'moderator-console');
+    remoteAtt.filter(p => p.status === 'approved' && (!anyJoined || p.joined || p.dev === 'moderator-console')).forEach(p => { if (seen.has(p.contactId)) return; seen.add(p.contactId); out.push(p); });
     (m.present || []).forEach(id => { if (seen.has(id)) return; const c = contact(id); if (c) { seen.add(id); out.push({ contactId: id, name: c.name, role: c.role, team: c.team, manual: true }); } });
     return out;
   }
@@ -641,24 +671,24 @@
   }
   let lastWaitN = 0;
   function renderWaiting() {
-    const wait = remoteAtt.filter(p => p.status === 'waiting'), den = remoteAtt.filter(p => p.status === 'denied');
-    ['waitN', 'waitNm'].forEach(id => { const el = $(id); if (el) { el.textContent = wait.length || ''; el.classList.toggle('ping', wait.length > lastWaitN); } });
+    const wait = remoteAtt.filter(p => p.status === 'waiting'), den = remoteAtt.filter(p => p.status === 'denied' || p.status === 'removed');
+    ['waitN', 'waitNm', 'waitNr'].forEach(id => { const el = $(id); if (el) { el.textContent = wait.length || ''; el.classList.toggle('ping', wait.length > lastWaitN); } });
     if (wait.length > lastWaitN) { try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 660; g.gain.value = .05; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .2); } catch (e) {} }
-    lastWaitN = wait.length;
-    $('waitBox').innerHTML = PT ? '' : (wait.length ? `<div class="wait-h"><b>⏳ Waiting to join (${wait.length})</b><button class="btn sm primary" data-appall>✅ Let all in</button></div>` + wait.map(p => `<div class="wait-p">${av(contact(p.contactId) || p, 'sm')}<span class="grow"><b>${esc(p.name)}</b><small class="muted"> ${esc(p.role || '')}${p.team ? ' · ' + esc(p.team) : ''}<br>📧 ${esc(p.email || '')}</small></span><button class="btn sm primary" data-app="${esc(p.contactId)}">✅ Let in</button><button class="btn sm" data-deny="${esc(p.contactId)}" title="Do not admit">✕</button></div>`).join('') : '<p class="muted small wait-empty">⏳ No one waiting.</p>')
-      + (den.length ? `<details class="att-abs"><summary>Not admitted (${den.length})</summary>${den.map(p => `<div class="att-p muted"><span class="grow">${esc(p.name)}</span><button class="btn sm" data-app="${esc(p.contactId)}">Let in</button></div>`).join('')}</details>` : '');
+    lastWaitN = wait.length; if (KRoom.inCall) KRoom.refresh();
+    $('waitBox').innerHTML = PT ? '' : (wait.length ? `<div class="wait-h"><b>⏳ Waiting to join (${wait.length})</b><button class="btn sm primary" data-appall>✅ Admit all</button></div>` + wait.map(p => `<div class="wait-p">${av(contact(p.contactId) || p, 'sm')}<span class="grow"><b>${esc(p.name)}</b><small class="muted"> ${esc(p.role || '')}${p.team ? ' · ' + esc(p.team) : ''}<br>📧 ${esc(p.email || '')}</small></span><button class="btn sm primary" data-app="${esc(p.contactId)}">✅ Admit</button><button class="btn sm" data-deny="${esc(p.contactId)}" title="Deny entry">Deny</button></div>`).join('') : '<p class="muted small wait-empty">⏳ No one waiting.</p>')
+      + (den.length ? `<details class="att-abs"><summary>Denied / removed (${den.length})</summary>${den.map(p => `<div class="att-p muted"><span class="grow">${esc(p.name)}</span><button class="btn sm" data-app="${esc(p.contactId)}">Admit</button></div>`).join('')}</details>` : '');
   }
   async function approveIds(ids, status) {
     if (!ids.length) return;
     try { const o = await Store.call('approve', { meetingId: cur, ids, status: status || 'approved' }); remoteAtt = o.list || remoteAtt; renderAtt();
-      toast(status === 'denied' ? 'Not admitted.' : `✅ ${ids.length} let in${o.added ? ' – their mail IDs can enter Meet directly' : ''}.`, 4000); }
+      toast(status === 'denied' ? 'Not admitted.' : status === 'removed' ? 'Removed from the meeting.' : `✅ ${ids.length} admitted – they are coming into the meeting room.`, 3500); }
     catch (e) { toast(e.message, 5000); }
   }
   $('waitBox').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.appall != null) approveIds(remoteAtt.filter(p => p.status === 'waiting').map(p => p.contactId));
     if (b.dataset.app) approveIds([b.dataset.app]);
-    if (b.dataset.deny && confirm('Do not admit this person to the meeting?')) approveIds([b.dataset.deny], 'denied');
+    if (b.dataset.deny && confirm('Deny entry to this meeting?')) approveIds([b.dataset.deny], 'denied');
   };
   function teamAttendance(ppl) {
     const byTeam = {}; KNPL_TEAMS.forEach(t => byTeam[t] = []);
@@ -668,15 +698,15 @@
   function renderTeams(ppl) {
     const bt = teamAttendance(ppl), have = KNPL_TEAMS.filter(t => bt[t].length), miss = KNPL_TEAMS.filter(t => !bt[t].length);
     $('teamAttSum').innerHTML = `🛡 Teams represented: <b>${have.length} of ${KNPL_TEAMS.length}</b>${miss.length ? ` · <span class="pend">${miss.length} not yet</span>` : ' ✅'}`;
-    $('teamAttList').innerHTML = KNPL_TEAMS.map(t => `<div class="tm-row ${bt[t].length ? 'ok' : 'no'}"><span>${bt[t].length ? '✅' : '⏳'} <b>${esc(t)}</b></span><small>${bt[t].map(p => esc(first(p.name)) + (p.isMod ? ' (moderator)' : '')).join(', ') || 'no one yet'}</small></div>`).join('');
+    $('teamAttList').innerHTML = KNPL_TEAMS.map(t => `<div class="tm-row ${bt[t].length ? 'ok' : 'no'}"><span>${bt[t].length ? '✅' : '⏳'} <b>${esc(t)}</b></span><small>${bt[t].map(p => esc(first(p.name)) + (p.isMod ? ' (admin)' : '')).join(', ') || 'no one yet'}</small></div>`).join('');
   }
   function renderAtt() {
     const m = cur && mt(cur); if (!m) return; renderWaiting(); const a = attendance(m); const fm = fixedMod(); a.present.forEach(p => p.isMod = !!(fm && p.contactId === fm.id)); renderTeams(a.present);
     $('attCount').textContent = a.present.length; $('attN').textContent = a.present.length || '';
     $('attSummary').innerHTML = (m.invitees || []).length ? `✅ ${a.present.length} present · ⏳ ${a.absent.length} of ${(m.invitees || []).length} invited not yet here` : 'No invite list – use 📲 Share to choose invitees, so absentees can be tracked.';
     a.present.sort((x, y) => (y.isMod ? 1 : 0) - (x.isMod ? 1 : 0));
-    $('attList').innerHTML = a.present.length ? a.present.map(p => `<div class="att-p ${p.isMod ? 'is-mod' : ''}">${av(contact(p.contactId) || p, 'sm')}<span class="grow"><b>${esc(p.name)}</b>${p.isMod ? ' <span class="badge mod">🛡 Moderator</span>' : ''}<small class="muted"> ${ICON[p.role] || ''} ${esc(p.role || '')}${p.team ? ' · ' + esc(p.team) : ''}${p.manual ? ' · marked' : ''}</small></span>
-        ${p.dev && !p.isMod ? `<span class="att-act">${PT ? '' : curPresenter && curPresenter.contactId === p.contactId ? '<span class="badge present">🎤 Presenter</span>' : `<button class="btn sm" data-apres="${esc(p.dev)}" data-cid="${esc(p.contactId)}" data-n="${esc(p.name)}" title="Make presenter">🎤 Presenter</button>`}<button class="btn sm" data-afloor="${esc(p.dev)}" title="Invite to speak">🎤</button><button class="btn sm" data-amute="${esc(p.dev)}" title="Ask to mute">🔇</button></span>` : ''}</div>`).join('')
+    $('attList').innerHTML = a.present.length ? a.present.map(p => `<div class="att-p ${p.isMod ? 'is-mod' : ''}">${av(contact(p.contactId) || p, 'sm')}<span class="grow"><b>${esc(p.name)}</b>${p.isMod ? ' <span class="badge mod">🛡 Admin</span>' : ''}<small class="muted"> ${ICON[p.role] || ''} ${esc(p.role || '')}${p.team ? ' · ' + esc(p.team) : ''}${p.manual ? ' · marked' : ''}</small></span>
+        ${p.dev && !p.isMod ? `<span class="att-act">${PT ? '' : curPresenter && curPresenter.contactId === p.contactId ? '<span class="badge present">🎤 Presenter</span>' : `<button class="btn sm" data-apres="${esc(p.dev)}" data-cid="${esc(p.contactId)}" data-n="${esc(p.name)}" title="Make presenter">🎤 Presenter</button>`}<button class="btn sm" data-afloor="${esc(p.dev)}" title="Invite to speak">🎤</button><button class="btn sm" data-amute="${esc(p.dev)}" data-cid="${esc(p.contactId)}" title="Mute">🔇</button></span>` : ''}</div>`).join('')
       + (a.absent.length ? `<details class="att-abs"><summary>Not yet here (${a.absent.length})</summary>${a.absent.map(c => `<div class="att-p muted"><span>${esc(c.name)} <small>${esc(c.role)}</small></span><button class="btn sm" data-remind="${c.id}" title="Send reminder">🔔</button></div>`).join('')}</details>` : '')
       : '<p class="muted small">No one has been let in yet.</p>';
   }
@@ -684,7 +714,7 @@
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.apres) setPresenter({ deviceId: b.dataset.apres, contactId: b.dataset.cid, name: b.dataset.n });
     if (b.dataset.afloor) { handSet(b.dataset.afloor, 'floor'); toast('Invited to speak.'); }
-    if (b.dataset.amute) { handSet(b.dataset.amute, 'mute'); toast('Asked to mute.'); }
+    if (b.dataset.amute) { if (!KRoom.byUser(b.dataset.cid, 'mute')) { handSet(b.dataset.amute, 'mute'); toast('Asked to mute.'); } }
     if (b.dataset.remind) { const m = mt(cur), c = contact(b.dataset.remind); window.open(`https://wa.me/${Docs.phoneFull(c.whatsapp)}?text=${encodeURIComponent(personalize(template(m, 'remind'), m, c))}`, '_blank', 'noopener'); }
   };
   const attDlg = $('attDlg');
@@ -705,9 +735,9 @@
   }
   function momText(m) {
     const a = attendance(m), L = [];
-    L.push(`# Minutes of Meeting – ${m.title}`, [m.heading, m.subheading].filter(Boolean).join(' · '), `Date: ${fmtD(m.date)} · Time: ${fmtT(m.time)} · Meeting for: ${m.type}`, `Presenter: ${m.presenter || S().settings.presenter || '–'}${m.moderator ? ' · Moderator: ' + m.moderator : ''}`, '');
+    L.push(`# Minutes of Meeting – ${m.title}`, [m.heading, m.subheading].filter(Boolean).join(' · '), `Date: ${fmtD(m.date)} · Time: ${fmtT(m.time)} · Meeting for: ${m.type}`, `Presenter: ${m.presenter || S().settings.presenter || '–'}${m.moderator ? ' · Admin: ' + m.moderator : ''}`, '');
     const fm = fixedMod();
-    L.push(`## Attendance – present (${a.present.length})`); a.present.forEach(p => L.push(`- ${p.name}${fm && p.contactId === fm.id ? ' – Moderator;' : ' –'} ${p.role || ''}${p.team ? ' (' + p.team + ')' : ''}`));
+    L.push(`## Attendance – present (${a.present.length})`); a.present.forEach(p => L.push(`- ${p.name}${fm && p.contactId === fm.id ? ' – Admin;' : ' –'} ${p.role || ''}${p.team ? ' (' + p.team + ')' : ''}`));
     const bt = teamAttendance(a.present), miss = KNPL_TEAMS.filter(t => !bt[t].length);
     L.push('', `## Teams represented (${KNPL_TEAMS.length - miss.length} of ${KNPL_TEAMS.length})`); KNPL_TEAMS.filter(t => bt[t].length).forEach(t => L.push(`- ${t}: ${bt[t].map(p => p.name).join(', ')}`)); if (miss.length) L.push(`- Not represented: ${miss.join(', ')}`);
     if (a.absent.length) { L.push('', `## Invited but absent (${a.absent.length})`); a.absent.forEach(c => L.push(`- ${c.name} – ${c.role}`)); }
@@ -831,11 +861,18 @@
   $('sSave').onclick = () => { Object.assign(S().settings, { moderatorId: $('sModerator').value, presenter: $('sPresenter').value.trim(), heading: $('sHeading').value.trim(), brand: $('sBrand').value.trim() || 'KNPL · Kerala Namboodiris Premier League', cc: $('sCc').value.trim() || '91' }); Store.save(); toast('Saved.'); };
   $('sSecretSave').onclick = () => { S().settings.secret = $('sSecret').value.trim(); Store.save(); toast('Saved – the AI will never reveal these.'); };
   $('sConnect').onclick = async () => { Store.setConn({ url: $('sUrl').value.trim(), key: $('sKey').value.trim() }); $('sMsg').textContent = 'Connecting…'; try { const o = await Store.call('ping'); $('sMsg').innerHTML = `<span class="ok">Connected – ${esc(o.account)}${o.ai ? ' · AI ready' : ' · AI key missing'}</span>`; await Store.pull(); await Store.push(); loadContacts(); } catch (e) { $('sMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; } };
-  $('sTest').onclick = async () => { try { const o = await Store.call('ping'); $('sMsg').innerHTML = `<span class="ok">OK – ${esc(o.account)}${o.ai ? ' · AI ready' : ' · AI key missing'}</span>`; } catch (e) { $('sMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; } };
+  $('sTest').onclick = async () => { try { const o = await Store.call('ping'); $('sMsg').innerHTML = `<span class="ok">OK – ${esc(o.account)}${o.ai ? ' · AI ready' : ' · AI key missing'}${o.room ? ' · Meeting room ready' : ' · Meeting room key missing'}</span>`; } catch (e) { $('sMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; } };
+  $('sDailySave').onclick = async () => {
+    const k = $('sDaily').value.trim(); if (!k) { $('sDailyMsg').innerHTML = '<span class="err">Paste the API key first.</span>'; return; }
+    $('sDailyMsg').textContent = 'Checking the key with Daily…';
+    try { await Store.call('dailyKeySet', { dailyKey: k }); $('sDaily').value = ''; $('sDailyMsg').innerHTML = '<span class="ok">✅ Meeting room ready – the key is saved in the Apps Script.</span>'; }
+    catch (e) { $('sDailyMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  };
+  (async () => { try { await new Promise(r => setTimeout(r, 1500)); if (!Store.conn.url) return; const o = await Store.call('ping'); $('sDailyMsg').innerHTML = o.room ? '<span class="ok">✅ Meeting room ready.</span>' : '<span class="err">Not set up yet – paste the Daily API key.</span>'; } catch (e) {} })();
   $('sModLink').onclick = () => {
     if (!Store.conn.url || !Store.conn.key) return toast('Connect the backend first.');
     const link = base() + 'index.html#mod=' + btoa(JSON.stringify({ u: Store.conn.url, k: Store.conn.key }));
-    navigator.clipboard.writeText(link); toast('Moderator link copied – send it privately to the moderator only.', 5000);
+    navigator.clipboard.writeText(link); toast('Admin link copied – send it privately to the admin only.', 5000);
   };
   $('sExport').onclick = () => Docs.download(new Blob([JSON.stringify(S(), null, 1)], { type: 'application/json' }), `knpl-meeting-desk-backup-${today()}.json`);
   $('sImport').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if (confirm('Replace all data with this backup?')) { Store.replace(d); ensure(); show('meetings'); } } catch (err) { toast('Not a valid backup.'); } }; r.readAsText(f); };
@@ -844,18 +881,18 @@
   let codes = [];
   function renderCodes() {
     const c = codes[0];
-    $('cList').innerHTML = c ? `<div class="c-row ${c.active ? '' : 'off'}"><div><b>Moderator</b><small class="muted">${c.active ? ' · active' : ' · switched off'}</small></div><span class="c-code">${esc(c.code)}</span>
-      <span class="c-act"><button class="btn sm" data-csend="${c.code}">📲 Send</button><button class="btn sm" data-ctog="${c.code}">${c.active ? 'Switch off' : 'Switch on'}</button></span></div>` : '<p class="muted small">No moderator code yet.</p>';
-    $('cMake').textContent = c ? '🔄 Make a new moderator code' : '+ Make the moderator code';
+    $('cList').innerHTML = c ? `<div class="c-row ${c.active ? '' : 'off'}"><div><b>Admin</b><small class="muted">${c.active ? ' · active' : ' · switched off'}</small></div><span class="c-code">${esc(c.code)}</span>
+      <span class="c-act"><button class="btn sm" data-csend="${c.code}">📲 Send</button><button class="btn sm" data-ctog="${c.code}">${c.active ? 'Switch off' : 'Switch on'}</button></span></div>` : '<p class="muted small">No admin code yet.</p>';
+    $('cMake').textContent = c ? '🔄 Make a new admin code' : '+ Make the admin code';
   }
   async function loadCodes(op) { if (!Store.conn.url || !Store.conn.key) return; try { const o = await Store.call(op ? 'codeSave' : 'codes', op || {}); codes = o.list || []; renderCodes(); } catch (e) { toast(e.message, 4000); } }
-  $('cMake').onclick = async () => { if (codes[0] && !confirm('Make a new code? The old code stops working and the moderator must sign in again.')) return; await loadCodes({ single: true }); toast('Moderator code ready ✓ – press 📲 Send.'); };
+  $('cMake').onclick = async () => { if (codes[0] && !confirm('Make a new code? The old code stops working and the admin must sign in again.')) return; await loadCodes({ single: true }); toast('Admin code ready ✓ – press 📲 Send.'); };
   $('cList').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.ctog) loadCodes({ toggle: b.dataset.ctog });
     if (b.dataset.csend) {
       const c = codes.find(x => x.code === b.dataset.csend), k = null;
-      const text = ['*🛡 KNPL Meeting Desk – moderator access*', '', 'You can now create and run KNPL meetings from the Meeting Desk.', 'ഇനി KNPL മീറ്റിംഗുകൾ Meeting Desk വഴി ഉണ്ടാക്കാനും നടത്താനും കഴിയും.',
+      const text = ['*🛡 KNPL Meeting Desk – admin access*', '', 'You can now create and run KNPL meetings from the Meeting Desk.', 'ഇനി KNPL മീറ്റിംഗുകൾ Meeting Desk വഴി ഉണ്ടാക്കാനും നടത്താനും കഴിയും.',
         `Open the link and enter your code: *${c.code}*`, `ലിങ്ക് തുറന്ന് ഈ കോഡ് നൽകുക: *${c.code}*`, '🔗 ' + base() + 'index.html', '', 'During the meeting, choose the presenter from the people who checked in (Present tab → 🎤).', 'മീറ്റിംഗിൽ ചെക്ക്-ഇൻ ചെയ്തവരിൽ നിന്ന് അവതാരകനെ തിരഞ്ഞെടുക്കുക (Present ടാബ് → 🎤).', 'Please keep this code to yourself.', 'ഈ കോഡ് മറ്റാരുമായും പങ്കിടരുത്.', '', 'With Regards,', 'Team KNPL'].join('\n');
       window.open((k ? `https://wa.me/${Docs.phoneFull(k.whatsapp)}` : 'https://wa.me/') + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
     }
@@ -896,13 +933,13 @@
     if (PT) {
       document.body.classList.add('ptmode');
       window.KNPL_PUSH = () => { const m = mt(PT.meetingId); return m ? Store.call('saveMeeting', { meetingId: m.id, meeting: m }) : Promise.resolve(); };
-      if (!mt(PT.meetingId)) { $('liveEmpty').textContent = 'Meeting not found. Ask the moderator to check.'; show('live'); return; }
-      openLive(PT.meetingId); toast(`🎤 Welcome, ${first(PT.name)} – you are the presenter. Open the meeting screen and share it in Meet.`, 7000); return;
+      if (!mt(PT.meetingId)) { $('liveEmpty').textContent = 'Meeting not found. Ask the admin to check.'; show('live'); return; }
+      openLive(PT.meetingId); toast(`🎤 Welcome, ${first(PT.name)} – you are the presenter. To show slides, open the meeting screen and use Present now in the meeting.`, 7000); return;
     }
     Store.onRemote(() => { ensure(); const v = document.body.dataset.view; if (v === 'meetings') renderMeetings(); if (v === 'live' && cur) renderLive(); });
     setInterval(() => { if (Date.now() - lastTyping > 8000 && !document.querySelector('dialog[open]') && !document.hidden) Store.pull(); }, 25000);
     let v = 'meetings'; try { v = sessionStorage.getItem('knpl.md.view') || 'meetings'; } catch (e) {}
     show(v === 'live' ? 'meetings' : v);
-    if (hm) toast('Welcome, moderator – you have the same controls as the presenter.', 5000);
+    if (hm) toast('Welcome, admin – you have the same controls as the presenter.', 5000);
   })();
 })();

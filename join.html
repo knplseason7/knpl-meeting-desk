@@ -11,7 +11,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/base.css?v=3">
-<link rel="stylesheet" href="css/knpl.css?v=13">
+<link rel="stylesheet" href="css/knpl.css?v=14">
+<link rel="stylesheet" href="css/room.css?v=1">
 </head>
 <body class="join">
 <header class="j-head">
@@ -22,51 +23,54 @@
 <main class="j-main">
   <div id="jNotice" class="j-notice hidden"></div>
 
-  <!-- identify -->
+  <!-- identify: mail ID (given once) -> Ask to join -->
   <section class="card j-card j-welcome" id="jIdent">
     <div class="j-namaste">🙏</div>
-    <h2>Welcome · സ്വാഗതം</h2>
-    <div id="jConfirm" class="hidden">
-      <div class="j-who-ph" id="jWhoPhoto"></div>
-      <p class="j-q">Are you <b id="jWhoName"></b>?</p>
-      <p class="muted small" id="jWhoRole"></p>
-      <button class="btn gold big-btn" id="jYes">✅ Yes, check me in</button>
-      <button class="btn big-btn ghost" id="jNotMe">Not me</button>
+    <h2>Join the meeting · മീറ്റിംഗിൽ ചേരുക</h2>
+    <div id="jMailStep">
+      <label>Your mail ID · നിങ്ങളുടെ മെയിൽ ഐഡി<input id="fEmail" type="email" inputmode="email" autocomplete="email" placeholder="yourname@gmail.com"></label>
+      <button class="btn gold big-btn" id="fMailNext">Continue ›</button>
+      <p class="tiny muted">Use the same mail ID for every KNPL meeting. · എല്ലാ KNPL മീറ്റിംഗിനും ഇതേ മെയിൽ ഐഡി ഉപയോഗിക്കുക.</p>
     </div>
-    <div id="jPhoneStep">
-      <label>Your WhatsApp number · വാട്ട്സ്ആപ്പ് നമ്പർ<input id="fPhone" inputmode="tel" autocomplete="tel" placeholder="10-digit number"></label>
+    <div id="jPhoneStep" class="hidden">
+      <p class="small">First time here? Tell us your WhatsApp number <b>once</b>, so we know who you are. Next time, only your mail ID is needed.<br><span class="ml">ആദ്യമായാണോ? ഒരിക്കൽ മാത്രം നിങ്ങളുടെ വാട്ട്സ്ആപ്പ് നമ്പർ നൽകുക. അടുത്ത തവണ മെയിൽ ഐഡി മാത്രം മതി.</span></p>
+      <label>WhatsApp number · വാട്ട്സ്ആപ്പ് നമ്പർ<input id="fPhone" inputmode="tel" autocomplete="tel" placeholder="10-digit number"></label>
       <button class="btn gold big-btn" id="fNext">Continue ›</button>
+      <button class="btn big-btn ghost" id="fBack1">‹ Change mail ID</button>
     </div>
     <div id="jNewStep" class="hidden">
       <p class="small muted">We don't have this number yet – please add your details once. · ഈ നമ്പർ ഞങ്ങളുടെ പട്ടികയിൽ ഇല്ല – ഒരിക്കൽ വിവരങ്ങൾ ചേർക്കുക.</p>
       <label>Your name · പേര്<input id="fName" autocomplete="name" placeholder="Full name"></label>
       <label>You are · നിങ്ങൾ<select id="fRole"></select></label>
       <label id="fTeamL">Team · ടീം<select id="fTeam"></select></label>
-      <button class="btn gold big-btn" id="fGo">✅ Check in</button>
+      <label class="pf-ack"><input type="checkbox" id="fAckNew"><span>I will attend all KNPL meetings with this mail ID.<br><span class="ml">എല്ലാ KNPL മീറ്റിംഗുകളിലും ഈ മെയിൽ ഐഡി ഉപയോഗിച്ച് പങ്കെടുക്കും.</span></span></label>
+      <button class="btn gold big-btn" id="fGo">Ask to join</button>
     </div>
-    <div id="jMailStep" class="hidden">
-      <div class="j-mailstep-h">📧 One more step · ഒരു ഘട്ടം കൂടി</div>
-      <p class="small">KNPL meetings are joined only with your registered meeting mail ID (the Gmail you use for Google Meet). Please add it to continue.<br><span class="ml">KNPL മീറ്റിംഗുകളിൽ രജിസ്റ്റർ ചെയ്ത മെയിൽ ഐഡി (Google Meet-ന് ഉപയോഗിക്കുന്ന Gmail) വഴി മാത്രമേ ചേരാൻ കഴിയൂ. തുടരാൻ അത് ചേർക്കുക.</span></p>
-      <label>Mail ID · മെയിൽ ഐഡി<input id="fEmail" type="email" inputmode="email" autocomplete="email" placeholder="yourname@gmail.com"></label>
-      <label class="pf-ack"><input type="checkbox" id="fAck"><span>I confirm that I will attend all KNPL meetings, present and future, using this mail ID.<br><span class="ml">നിലവിലുള്ളതും ഭാവിയിലുള്ളതുമായ എല്ലാ KNPL മീറ്റിംഗുകളിലും ഈ മെയിൽ ഐഡി ഉപയോഗിച്ച് പങ്കെടുക്കുമെന്ന് ഞാൻ ഉറപ്പുനൽകുന്നു.</span></span></label>
-      <button class="btn gold big-btn" id="fMailGo">✅ Save &amp; check in</button>
+    <div id="jConfirm" class="hidden">
+      <div class="j-who-ph" id="jWhoPhoto"></div>
+      <p class="j-q"><b id="jWhoName"></b></p>
+      <p class="muted small" id="jWhoRole"></p>
+      <div id="jCMail" class="hidden"><label>Your mail ID · മെയിൽ ഐഡി<input id="fEmail2" type="email" inputmode="email" autocomplete="email" placeholder="yourname@gmail.com"></label></div>
+      <p class="small j-cm" id="jCMailShow"></p>
+      <label class="pf-ack hidden" id="fAckL"><input type="checkbox" id="fAck"><span>I will attend all KNPL meetings, present and future, with this mail ID.<br><span class="ml">നിലവിലുള്ളതും ഭാവിയിലുള്ളതുമായ എല്ലാ KNPL മീറ്റിംഗുകളിലും ഈ മെയിൽ ഐഡി ഉപയോഗിച്ച് പങ്കെടുക്കും.</span></span></label>
+      <button class="btn gold big-btn" id="jAsk">Ask to join · ചേരാൻ അനുമതി ചോദിക്കുക</button>
+      <button class="btn big-btn ghost" id="jNotMe">Not me / use another mail ID</button>
     </div>
     <p class="err small" id="fErr"></p>
   </section>
 
-  <!-- checked in -->
+  <!-- after Ask to join -->
   <section class="card j-card j-hello hidden" id="jDone">
-    <div class="j-hello-row"><div class="j-av" id="jAv">🙂</div><div><h2 id="jHello">Namaskaram!</h2><p class="small muted" id="jHelloSub">You're checked in · ഹാജർ രേഖപ്പെടുത്തി</p></div></div>
+    <div class="j-hello-row"><div class="j-av" id="jAv">🙂</div><div><h2 id="jHello">Namaskaram!</h2><p class="small muted" id="jMail"></p></div></div>
     <div class="j-status" id="jStatus"></div>
-    <div class="j-mail small" id="jMail"></div>
-    <a class="btn primary big-btn hidden" id="jMeet" target="_blank" rel="noopener">🎥 Join Google Meet</a>
-    <p class="tiny muted">Keep this page open during the meeting – hand-raise, polls and quiz appear here. · ഈ പേജ് തുറന്നുവെക്കുക.</p>
+    <button class="btn gold big-btn hidden" id="jJoin">▶ Join now · ഇപ്പോൾ ചേരുക</button>
+    <button class="btn big-btn hidden" id="jAgain">Ask to join again</button>
   </section>
 
   <section class="card j-card j-pres hidden" id="jPres">
     <div class="j-pres-i">🎤</div>
     <h2>You are the presenter</h2>
-    <p class="small">The moderator has given you the presenter console for this meeting. Open it on this device, then open the Meeting Screen and share it in Google Meet.<br><span class="ml">മോഡറേറ്റർ നിങ്ങളെ അവതാരകനായി തിരഞ്ഞെടുത്തു. പ്രസന്റർ കൺസോൾ തുറക്കുക.</span></p>
+    <p class="small">The admin has made you the presenter. Open the presenter console in a new tab; to show slides, use <b>Present now</b> in the meeting.<br><span class="ml">അഡ്മിൻ നിങ്ങളെ അവതാരകനായി തിരഞ്ഞെടുത്തു. പ്രസന്റർ കൺസോൾ തുറക്കുക; സ്ലൈഡ് കാണിക്കാൻ മീറ്റിംഗിലെ Present now അമർത്തുക.</span></p>
     <a class="btn gold big-btn" id="jPresGo" target="_blank" rel="noopener">Open presenter console ›</a>
   </section>
 
@@ -94,12 +98,14 @@
   <p class="love">Team KNPL · ടീം സമം, കളി കേമം</p>
 </main>
 
+<div id="jRoom" class="j-room hidden"></div>
+
 <button class="hand-fab hidden" id="jHand"><span class="hf-i">✋</span><span id="jHandTxt">Raise hand</span></button>
 
 <dialog id="handDlg" class="dlg small">
   <form method="dialog">
     <h2>✋ Raise your hand</h2>
-    <p class="small muted">The presenter will call you. You may type your question so it can be checked in the rules first. · ചോദ്യം വേണമെങ്കിൽ ടൈപ്പ് ചെയ്യാം.</p>
+    <p class="small muted">The admin will call you. You may type your question so it can be checked in the rules first. · ചോദ്യം വേണമെങ്കിൽ ടൈപ്പ് ചെയ്യാം.</p>
     <textarea id="handQ" rows="3" placeholder="Your question (optional)"></textarea>
     <div class="dlg-actions"><button type="button" class="btn" id="handCancel">Cancel</button><span class="grow"></span><button type="button" class="btn gold" id="handGo">✋ Raise hand</button></div>
   </form>
@@ -107,6 +113,8 @@
 
 <div id="toast" class="toast"></div>
 <script src="js/config.js?v=3"></script>
-<script src="js/join.js?v=8"></script>
+<script src="https://unpkg.com/@daily-co/daily-js"></script>
+<script src="js/room.js?v=1"></script>
+<script src="js/join.js?v=9"></script>
 </body>
 </html>

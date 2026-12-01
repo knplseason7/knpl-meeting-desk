@@ -11,7 +11,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/base.css?v=3">
-<link rel="stylesheet" href="css/knpl.css?v=13">
+<link rel="stylesheet" href="css/knpl.css?v=15">
+<link rel="stylesheet" href="css/room.css?v=1">
+<link rel="stylesheet" href="css/room.css?v=1">
 </head>
 <body class="console">
 
@@ -26,7 +28,7 @@
   </nav>
   <div class="top-r">
     <span id="meBadge" class="me-badge hidden"></span>
-    <select id="meRole" class="me-role" title="Who is using this console?"><option>Presenter</option><option>Moderator</option></select>
+    <select id="meRole" class="me-role" title="Who is using this console?"><option>Presenter</option><option value="Moderator">Admin</option></select>
     <div id="syncState" class="sync">Local</div>
   </div>
 </header>
@@ -36,7 +38,7 @@
   <div class="gate-card">
     <img class="gate-logo" src="img/knpl-logo-512.png" alt="KNPL">
     <h1>KNPL Meeting Desk</h1>
-    <p>Enter the moderator code<br><span class="ml">മോഡറേറ്റർ കോഡ് നൽകുക</span></p>
+    <p>Enter the admin code<br><span class="ml">അഡ്മിൻ കോഡ് നൽകുക</span></p>
     <input id="gateCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••">
     <button class="btn gold big-btn" id="gateGo">Sign in ›</button>
     <p class="err small" id="gateErr"></p>
@@ -72,10 +74,20 @@
           <span class="pres-pill hidden" id="lcPresenter"></span>
           <span class="timer-pill" id="lcTimer">00:00</span>
           <button class="btn gold" id="lcOpenScreen">🖥 Meeting screen</button>
-          <button class="btn" id="lcJoinMeet">🎥 Meet</button>
-          <button class="btn" id="lcCheckinWa">✅ Check-in link</button>
+          <button class="btn" id="lcCheckinWa">🔗 Join link</button>
         </div>
       </div>
+
+      <!-- meeting room: the call itself, with the admin's controls on the same screen -->
+      <section class="card lc-room" id="lcRoom" data-panel="room">
+        <div class="lc-room-pre" id="lcRoomPre">
+          <div><h3>🎥 Meeting room</h3><p>Join the call here as Admin. Members who ask to join appear under <b>People → Waiting to join</b> – tap <b>Admit</b> and they come straight into this room. Everyone joins on this KNPL page; Google Meet is not used.</p></div>
+          <span class="grow"></span>
+          <button class="btn gold" id="lcRoomJoin">▶ Join now</button>
+          <div class="lc-room-msg" id="lcRoomMsg"></div>
+        </div>
+        <div id="lcRoomBox" class="hidden"></div>
+      </section>
 
       <div class="scene-bar" id="sceneBar" data-panel="scenes">
         <span class="muted small sb-l">On screen</span>
@@ -124,11 +136,9 @@
 
           <!-- HANDS -->
           <div class="card lc-panel tab-p" data-panel="hands">
-            <div class="card-h"><h3>✋ Raised hands</h3><div class="row-gap"><button class="btn sm" id="muteAll">🔇 Ask all to mute</button><button class="btn sm" id="handsClear">Clear</button></div></div>
+            <div class="card-h"><h3>✋ Raised hands</h3><div class="row-gap"><button class="btn sm" id="muteAll">🔇 Mute all</button><button class="btn sm" id="handsClear">Clear</button></div></div>
             <div id="handList" class="hand-list"><p class="muted small">When someone taps ✋ on their phone, they appear here in order.</p></div>
-            <details class="meet-tip"><summary>How muting works in Google Meet</summary>
-              <p class="small">Google Meet does not allow any outside page to mute people, and nobody (not even the host) can unmute someone else. Use these buttons to <b>tell</b> the person on their phone (“You may speak – unmute now” / “Please mute”). In Meet, the host or co-host mutes with <b>People → 🔇 next to the name</b>, or <b>People → Mute all</b>. To keep everyone muted, use <b>Host controls → turn off “Turn on their microphone”</b>, and switch it back on when you open the floor. Make the moderator a <b>co-host</b> (People → ⋮ → Add as co-host).</p>
-            </details>
+            <p class="muted small">🎤 <b>Give floor</b> asks the person to unmute (only they can switch their own mic on). 🔇 mutes them straight away in the meeting room.</p>
           </div>
 
           <!-- POLL -->
@@ -194,7 +204,8 @@
 
     <!-- mobile bottom bar -->
     <nav class="lc-bottom" id="lcBottom">
-      <button data-m="agenda" class="active"><i>📋</i>Agenda</button>
+      <button data-m="room" class="active"><i>🎥</i>Room<b class="tab-n" id="waitNr"></b></button>
+      <button data-m="agenda"><i>📋</i>Agenda</button>
       <button data-m="ask"><i>💡</i>Ask</button>
       <button data-m="hands"><i>✋</i>Hands<b class="tab-n" id="handsNm"></b></button>
       <button data-m="poll"><i>📊</i>Poll</button>
@@ -253,8 +264,8 @@
       <div class="card">
         <h3>Presenter</h3>
         <label>Your name<input id="sPresenter"></label>
-        <label>Moderator for all meetings<select id="sModerator"></select></label>
-        <p class="muted small">The moderator is filled in on every meeting and is marked present – with their team – as soon as the meeting console is opened.</p>
+        <label>Admin for all meetings<select id="sModerator"></select></label>
+        <p class="muted small">The admin is filled in on every meeting and is marked present – with their team – as soon as the meeting console is opened.</p>
         <label>Default heading on screen<input id="sHeading" placeholder="KNPL-7 Playbook Series"></label>
         <label>Heading on PDFs<input id="sBrand"></label>
         <label>WhatsApp country code<input id="sCc" placeholder="91"></label>
@@ -274,16 +285,23 @@
         <div class="row-gap"><button class="btn primary" id="sConnect">Save &amp; connect</button><button class="btn" id="sTest">Test</button></div>
         <p id="sMsg" class="small"></p>
       </div>
+      <div class="card">
+        <h3>🎥 Meeting room</h3>
+        <p class="muted small">The call runs on <b>Daily</b> behind the KNPL page (10,000 free participant-minutes a month). Sign in at <b>dashboard.daily.co</b> with knplone@gmail.com → <b>Developers</b> → copy the <b>API key</b> and paste it here. It is stored only in the Apps Script, never on this page.</p>
+        <label>Daily API key<input id="sDaily" type="password" autocomplete="off" placeholder="Paste the API key"></label>
+        <div class="row-gap"><button class="btn primary" id="sDailySave">Save key</button></div>
+        <p id="sDailyMsg" class="small"></p>
+      </div>
       <div class="card codes-card">
-        <h3>🎟 Moderator code</h3>
-        <p class="muted small">One 6-digit code for the moderator. With it they open this same page, create meetings, share them with the attendees and run the meeting. During the meeting the moderator picks the presenter from the people who checked in – the presenter gets the console on their own device, no code needed. Make a new code any time; the old one stops working.</p>
+        <h3>🎟 Admin code</h3>
+        <p class="muted small">One 6-digit code for the admin. With it they open this same page, create meetings, share them with the attendees and run the meeting. During the meeting the admin picks the presenter from the people who checked in – the presenter gets the console on their own device, no code needed. Make a new code any time; the old one stops working.</p>
         <div id="cList" class="c-list"></div>
-        <div class="row-gap"><button class="btn primary" id="cMake">🔄 Make a new moderator code</button></div>
+        <div class="row-gap"><button class="btn primary" id="cMake">🔄 Make a new admin code</button></div>
       </div>
       <div class="card">
-        <h3>Moderator access</h3>
-        <p class="muted small">Copy a setup link for the moderator. It contains the secret key – send it only to the moderator, privately. They open it once on their phone or laptop and get the same console.</p>
-        <button class="btn" id="sModLink">📋 Copy moderator link</button>
+        <h3>Admin access</h3>
+        <p class="muted small">Copy a setup link for the admin. It contains the secret key – send it only to the admin, privately. They open it once on their phone or laptop and get the same console.</p>
+        <button class="btn" id="sModLink">📋 Copy admin link</button>
         <h3 style="margin-top:16px">Backup</h3>
         <div class="row-gap"><button class="btn" id="sExport">Download backup</button><label class="btn file">Restore<input type="file" id="sImport" accept="application/json" hidden></label></div>
       </div>
@@ -301,11 +319,11 @@
       <label class="full">Sub-heading <small class="muted">(optional)</small><input name="subheading" placeholder="e.g. For franchise owners and drafted players"></label>
       <label>Meeting for<select name="type"><option>Core Committee</option><option>Franchise Owners</option><option>Owners &amp; Drafted Players</option><option>Players</option><option>Sub Committee</option><option>All members</option><option>Sponsors / Guests</option></select></label>
       <label>Presenter<input name="presenter"></label>
-      <label>Moderator<input name="moderator" placeholder="optional"></label>
+      <label>Admin<input name="moderator" placeholder="optional"></label>
       <label>Duration (min)<input type="number" name="dur" value="60" min="15" step="15"></label>
       <label>Date*<input type="date" name="date" required></label>
       <label>Time*<input type="time" name="time" required value="20:30"></label>
-      <label class="full">Google Meet link<input name="meet" placeholder="Made automatically from knplone@gmail.com, or paste"></label>
+      <input type="hidden" name="meet">
     </div>
     <fieldset><legend>Agenda</legend>
       <div id="agRows"></div>
@@ -424,6 +442,8 @@
 <script src="js/config.js?v=3"></script>
 <script src="js/store.js?v=6"></script>
 <script src="js/docs.js?v=5"></script>
-<script src="js/console.js?v=11"></script>
+<script src="https://unpkg.com/@daily-co/daily-js"></script>
+<script src="js/room.js?v=1"></script>
+<script src="js/console.js?v=12"></script>
 </body>
 </html>

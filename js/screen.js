@@ -1,6 +1,6 @@
-/* KNPL Meeting Screen – the window the presenter shares in Google Meet.
+/* KNPL Meeting Screen – the window the presenter shares with Present now in the meeting room.
    Follows the console instantly (same browser, BroadcastChannel) and also
-   follows the backend every few seconds, so the moderator's console can drive it too. */
+   follows the backend every few seconds, so the admin's console can drive it too. */
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -25,7 +25,7 @@
     if (d.now != null) $('fNow').textContent = d.now || '';
     if (d.team) {
       const chip = (x, ic, lbl) => x ? `<div class="tm-chip ${ic === '🎤' ? 'pres' : ''}">${x.photo ? `<img src="${esc(x.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : `<span class="tm-i">${ic}</span>`}<div><small>${ic} ${lbl}</small><b>${esc(x.name)}</b></div></div>` : '';
-      $('hTeam').innerHTML = chip(d.team.presenter, '🎤', 'Presenting') + chip(d.team.moderator, '🛡', 'Moderator');
+      $('hTeam').innerHTML = chip(d.team.presenter, '🎤', 'Presenting') + chip(d.team.moderator, '🛡', 'Admin');
       TEAM = d.team;
     }
     if (scene === 'welcome') {
@@ -69,7 +69,7 @@
       const isP = p => TEAM.presenter && p.name === TEAM.presenter.name, isM = p => TEAM.moderator && p.name.toLowerCase() === TEAM.moderator.name.toLowerCase();
       ppl.sort((a, b) => (isP(b) - isP(a)) || (isM(b) - isM(a)));
       $('tTeam').innerHTML = '';
-      $('tGrid').innerHTML = ppl.map(p => `<div class="att-chip ${isP(p) ? 'is-pres' : isM(p) ? 'is-mod' : ''}">${isP(p) ? '<span class="tag">🎤 Presenter</span>' : isM(p) ? '<span class="tag">🛡 Moderator</span>' : ''}${p.photo ? `<img class="ph" src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=ic>${ICON[p.role] || '🙂'}</span>'">` : `<span class="ic">${ICON[p.role] || '🙂'}</span>`}<div><b>${esc(p.name)}</b><small>${esc(p.team || p.role || '')}</small></div></div>`).join('');
+      $('tGrid').innerHTML = ppl.map(p => `<div class="att-chip ${isP(p) ? 'is-pres' : isM(p) ? 'is-mod' : ''}">${isP(p) ? '<span class="tag">🎤 Presenter</span>' : isM(p) ? '<span class="tag">🛡 Admin</span>' : ''}${p.photo ? `<img class="ph" src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=ic>${ICON[p.role] || '🙂'}</span>'">` : `<span class="ic">${ICON[p.role] || '🙂'}</span>`}<div><b>${esc(p.name)}</b><small>${esc(p.team || p.role || '')}</small></div></div>`).join('');
     }
     if (scene === 'thanks') {
       $('kDec').innerHTML = (d.decisions || []).length ? '<div class="k-eyebrow gold">Key decisions</div><ul>' + d.decisions.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : '';
@@ -80,7 +80,7 @@
   if (chan) chan.onmessage = e => onMsg(e.data);
   window.addEventListener('storage', e => { if (e.key === 'knpl.md.scene' && e.newValue) try { onMsg(JSON.parse(e.newValue)); } catch (err) {} });
 
-  /* follow the backend (moderator console, or a screen opened on another device) */
+  /* follow the backend (admin console, or a screen opened on another device) */
   async function poll() {
     if (!BACKEND || !mid || document.hidden) return;
     try {

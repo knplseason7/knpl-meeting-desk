@@ -20,48 +20,104 @@
     const o = await r.json(); if (!o.ok) throw new Error(o.error || 'Something went wrong'); return o;
   }
 
-  /* ---------- identify & check in ---------- */
+  /* ---------- identify (mail ID, given once) & Ask to join ---------- */
   $('fRole').innerHTML = KNPL_ROLES.map(r => `<option value="${esc(r)}">${esc(r)}${RML[r] ? ' · ' + RML[r] : ''}</option>`).join('');
   $('fTeam').innerHTML = '<option value="">– Select team –</option>' + KNPL_TEAMS.map(t => `<option>${t}</option>`).join('') + '<option>Not in a team</option>';
   const teamNeeded = () => (window.KNPL_TEAM_ROLES || []).includes($('fRole').value);
   $('fRole').onchange = () => $('fTeamL').classList.toggle('hidden', !teamNeeded()); $('fRole').onchange();
-  let found = null;
-  const step = s => { $('jConfirm').classList.toggle('hidden', s !== 'confirm'); $('jPhoneStep').classList.toggle('hidden', s !== 'phone'); $('jNewStep').classList.toggle('hidden', s !== 'new'); $('fErr').textContent = ''; };
-  function showConfirm(c) { found = c; $('jWhoPhoto').innerHTML = c.photo ? `<img src="${esc(c.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''; $('jWhoName').textContent = c.name; $('jWhoRole').textContent = [c.role, c.team].filter(Boolean).join(' · '); step('confirm'); }
+  const okMail = e => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(e);
+  let found = null, newMail = '', gesture = false, pass = null, lastStatus = '';
+  let who = load('knpl.md.who', null); // the person on this device (any KNPL meeting)
+  const step = s => { ['jMailStep', 'jPhoneStep', 'jNewStep', 'jConfirm'].forEach(id => $(id).classList.toggle('hidden', id !== s)); $('fErr').textContent = ''; };
+  function showConfirm(c, mail) {
+    found = c; newMail = mail || '';
+    $('jWhoPhoto').innerHTML = c.photo ? `<img src="${esc(c.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : `<span>${ICON[c.role] || '🙂'}</span>`;
+    $('jWhoName').textContent = `Namaskaram, ${c.name}`; $('jWhoRole').textContent = [c.role, c.team].filter(Boolean).join(' · ');
+    const needMail = !c.email && !newMail, register = !!newMail && !c.emailAck;
+    $('jCMail').classList.toggle('hidden', !needMail);
+    $('jCMailShow').innerHTML = newMail ? `📧 ${esc(newMail)}` : c.email ? `📧 ${esc(c.email)}` : '';
+    $('fAckL').classList.toggle('hidden', !(needMail || register || (newMail && c.email && !sameMail(c.email, newMail))));
+    step('jConfirm');
+  }
+  const sameMail = (masked, typed) => { const m = String(masked || '').toLowerCase(), t = String(typed || '').toLowerCase(); return m === t || (m[0] === t[0] && m.split('@')[1] === t.split('@')[1]); };
+  $('fMailNext').onclick = async () => {
+    const email = $('fEmail').value.trim().toLowerCase(); if (!okMail(email)) { $('fErr').textContent = 'Please enter a valid mail ID. · ശരിയായ മെയിൽ ഐഡി നൽകുക.'; return; }
+    $('fMailNext').disabled = true;
+    try { const o = await api('who', { email }); if (o.found) showConfirm(o.contact, email); else { newMail = email; step('jPhoneStep'); setTimeout(() => $('fPhone').focus(), 50); } }
+    catch (e) { $('fErr').textContent = e.message; } finally { $('fMailNext').disabled = false; }
+  };
+  $('fEmail').onkeydown = e => { if (e.key === 'Enter') $('fMailNext').click(); };
+  $('fBack1').onclick = () => step('jMailStep');
   $('fNext').onclick = async () => {
     const ph = $('fPhone').value.replace(/\D/g, ''); if (ph.length < 10) { $('fErr').textContent = 'Please enter your 10-digit WhatsApp number. · 10 അക്ക നമ്പർ നൽകുക.'; return; }
-    $('fNext').disabled = true;
-    try { const o = await api('who', { phone: ph }); if (o.found) showConfirm(o.contact); else step('new'); }
+    $('fNext').disabled = true; const mail = newMail;
+    try { const o = await api('who', { phone: ph, email: mail }); if (o.found) showConfirm(o.contact, mail); else step('jNewStep'); }
     catch (e) { $('fErr').textContent = e.message; } finally { $('fNext').disabled = false; }
   };
-  $('jNotMe').onclick = () => { found = null; step('phone'); };
-  let pending = null;
-  async function doCheckin(payload) {
-    try {
-      const o = await api('checkin', payload);
-      if (o.needMail) { pending = { contactId: o.contact.id }; step(''); $('jMailStep').classList.remove('hidden'); $('jIdentName') && 0; setTimeout(() => $('fEmail').focus(), 50); return; }
-      me = o.contact; me.status = o.status; store(meKey, me); showDone(); toast('Checked in ✓ · ഹാജർ രേഖപ്പെടുത്തി'); if (navigator.vibrate) navigator.vibrate(60); refresh();
-    } catch (e) { $('fErr').textContent = e.message; }
-  }
-  $('fMailGo').onclick = async () => {
-    const email = $('fEmail').value.trim(); $('fErr').textContent = '';
-    if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) { $('fErr').textContent = 'Please enter a valid mail ID. · ശരിയായ മെയിൽ ഐഡി നൽകുക.'; return; }
-    if (!$('fAck').checked) { $('fErr').textContent = 'Please tick the confirmation. · ഉറപ്പ് ടിക്ക് ചെയ്യുക.'; return; }
-    $('fMailGo').disabled = true; await doCheckin({ contactId: pending.contactId, email, ack: true }); $('fMailGo').disabled = false;
+  $('jNotMe').onclick = () => { found = null; who = null; localStorage.removeItem('knpl.md.who'); $('fEmail').value = ''; step('jMailStep'); };
+  $('jAsk').onclick = async () => {
+    const p = { contactId: found.id };
+    if (!$('jCMail').classList.contains('hidden')) { const e = $('fEmail2').value.trim().toLowerCase(); if (!okMail(e)) { $('fErr').textContent = 'Please enter a valid mail ID. · ശരിയായ മെയിൽ ഐഡി നൽകുക.'; return; } newMail = e; }
+    if (!$('fAckL').classList.contains('hidden') && !$('fAck').checked) { $('fErr').textContent = 'Please tick the confirmation. · ഉറപ്പ് ടിക്ക് ചെയ്യുക.'; return; }
+    if (newMail) { p.email = newMail; p.ack = true; }
+    $('jAsk').disabled = true; await doCheckin(p); $('jAsk').disabled = false;
   };
-  $('jYes').onclick = async () => { $('jYes').disabled = true; await doCheckin({ contactId: found.id }); $('jYes').disabled = false; };
   $('fGo').onclick = async () => {
     const name = $('fName').value.trim(); if (name.length < 2) { $('fErr').textContent = 'Please enter your name. · പേര് നൽകുക.'; return; }
     if (teamNeeded() && !$('fTeam').value) { $('fErr').textContent = 'Please choose your team. · ടീം തിരഞ്ഞെടുക്കുക.'; return; }
+    if (!$('fAckNew').checked) { $('fErr').textContent = 'Please tick the confirmation. · ഉറപ്പ് ടിക്ക് ചെയ്യുക.'; return; }
     $('fGo').disabled = true;
-    await doCheckin({ phone: $('fPhone').value, name, role: $('fRole').value, team: teamNeeded() ? $('fTeam').value : '' });
+    await doCheckin({ phone: $('fPhone').value, name, role: $('fRole').value, team: teamNeeded() ? $('fTeam').value : '', email: newMail, ack: true });
     $('fGo').disabled = false;
   };
+  async function doCheckin(payload) {
+    try {
+      const o = await api('checkin', payload);
+      if (o.needMail) { showConfirm(o.contact, ''); $('fErr').textContent = 'Please add your mail ID once. · ഒരിക്കൽ മെയിൽ ഐഡി ചേർക്കുക.'; return; }
+      gesture = true;
+      me = Object.assign({}, o.contact, { status: o.status, mail: payload.email || (who && who.mail) || o.contact.email }); store(meKey, me);
+      who = { id: me.id, name: me.name, role: me.role, team: me.team, photo: me.photo, email: me.email, emailAck: true, mail: me.mail }; store('knpl.md.who', who);
+      showDone(); if (navigator.vibrate) navigator.vibrate(60); refresh();
+    } catch (e) { $('fErr').textContent = e.message; }
+  }
   function showDone() {
     $('jIdent').classList.add('hidden'); $('jDone').classList.remove('hidden');
     $('jHello').textContent = `Namaskaram, ${first(me.name)}!`;
     if (me.photo) $('jAv').innerHTML = `<img src="${esc(me.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.textContent='${ICON[me.role] || '🙂'}'">`; else $('jAv').textContent = ICON[me.role] || '🙂';
-    $('jMail').innerHTML = `📧 Your meeting mail ID: <b>${esc(me.email || '')}</b>`;
+    $('jMail').textContent = `📧 ${me.mail || me.email || ''}`;
+  }
+  $('jJoin').onclick = () => { gesture = true; if (pass) enterRoom(pass); };
+  $('jAgain').onclick = async () => { gesture = true; try { const o = await api('checkin', { contactId: me.id, again: true }); me.status = o.status; refresh(); } catch (e) { toast(e.message, 4000); } };
+
+  /* ---------- the meeting room ---------- */
+  let roster = {}, entering = false;
+  async function enterRoom(p) {
+    if (entering || KRoom.inCall) return; entering = true;
+    document.body.classList.add('incall'); $('jRoom').classList.remove('hidden'); $('jJoin').classList.add('hidden');
+    KRoom.mount($('jRoom'), { title: (last && last.state && last.state.title) || 'KNPL Meeting', name: me.name, toast,
+      info: uid => roster[uid] || (String(uid) === String(me.id) ? me : {}),
+      onHand: up => api('hand', up ? { up: true, q: '', name: me.name, role: me.role, team: me.team } : { up: false }).catch(() => {}),
+      onLeft: why => { exitRoom(); lastStatus = ''; if (why === 'left') setStatus('left'); refresh(); } });
+    try { await KRoom.join(p); api('joined').catch(() => {}); toast('✅ You are in the meeting · നിങ്ങൾ മീറ്റിംഗിലാണ്', 4000); }
+    catch (e) { exitRoom(); setStatus('error', e.message); }
+    entering = false;
+  }
+  function exitRoom() { document.body.classList.remove('incall'); $('jRoom').classList.add('hidden'); }
+  function setStatus(st, extra) {
+    const box = $('jStatus'); box.className = 'j-status ' + st;
+    const T = {
+      waiting: '⏳ <b>Asking to join…</b> The admin will let you in soon. Keep this page open.<br><span class="ml">ചേരാൻ അനുമതി ചോദിച്ചു… അഡ്മിൻ ഉടൻ പ്രവേശിപ്പിക്കും. ഈ പേജ് തുറന്നുവെക്കുക.</span>',
+      notstarted: '⏳ <b>You are on the list.</b> The meeting room opens when the admin starts the meeting.<br><span class="ml">അഡ്മിൻ മീറ്റിംഗ് തുടങ്ങുമ്പോൾ മീറ്റിംഗ് റൂം തുറക്കും.</span>',
+      approved: '✅ <b>You can join now.</b> Tap <b>Join now</b>.<br><span class="ml">ഇപ്പോൾ ചേരാം – Join now അമർത്തുക.</span>',
+      left: '👋 <b>You left the meeting.</b> Tap <b>Join now</b> to rejoin.<br><span class="ml">നിങ്ങൾ മീറ്റിംഗിൽ നിന്ന് പുറത്തുപോയി. വീണ്ടും ചേരാൻ Join now അമർത്തുക.</span>',
+      removed: '🚪 <b>You were removed from the call.</b> You may ask to join again.<br><span class="ml">നിങ്ങളെ മീറ്റിംഗിൽ നിന്ന് നീക്കി. വീണ്ടും അനുമതി ചോദിക്കാം.</span>',
+      denied: '🚫 The admin has not let you into this meeting. Please contact the KNPL committee.<br><span class="ml">ഈ മീറ്റിംഗിൽ പ്രവേശനം അനുവദിച്ചിട്ടില്ല.</span>',
+      ended: '🙏 <b>The meeting has ended.</b> Thank you for attending! Minutes will be shared in the group.<br><span class="ml">മീറ്റിംഗ് അവസാനിച്ചു. പങ്കെടുത്തതിന് നന്ദി!</span>',
+      error: '⚠️ <b>Could not open the meeting room.</b> ' + esc(extra || '') + '<br><span class="ml">മീറ്റിംഗ് റൂം തുറക്കാനായില്ല – പേജ് റീലോഡ് ചെയ്യുക.</span>'
+    };
+    box.innerHTML = T[st] || '';
+    $('jJoin').classList.toggle('hidden', !(['approved', 'left'].includes(st) && pass)); $('jJoin').textContent = st === 'left' ? '▶ Rejoin · വീണ്ടും ചേരുക' : '▶ Join now · ഇപ്പോൾ ചേരുക';
+    $('jAgain').classList.toggle('hidden', st !== 'removed');
   }
 
   /* ---------- live state ---------- */
@@ -70,33 +126,40 @@
     try {
       const o = await api('mstate'); const s = o.state;
       if (!s) { $('jWhen').textContent = 'Meeting not found. Please use the link from the KNPL group.'; return; }
-      last = o;
+      last = o; (o.roster || []).forEach(r => roster[r.id] = r);
       $('jHeading').textContent = s.heading || 'Kerala Namboodiris Premier League'; $('jTitle').textContent = s.title; document.title = 'KNPL – ' + s.title;
       if (/^\d{4}-\d\d-\d\d$/.test(s.date || '')) { const [y, mo, d] = s.date.split('-').map(Number); s.date = new Date(y, mo - 1, d).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
       if (/^\d\d:\d\d$/.test(s.time || '')) { let [h, mi] = s.time.split(':').map(Number); s.time = `${h % 12 || 12}:${String(mi).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`; }
       $('jWhen').textContent = [s.date, s.time].filter(Boolean).join(' · ');
       const my = o.me || {};
       if (me) {
-        const st = my.status === 'none' ? 'waiting' : my.status || me.status || 'waiting';
-        if (my.status === 'none') { api('checkin', { contactId: me.id }).catch(() => {}); }
-        $('jStatus').className = 'j-status ' + st;
-        $('jStatus').innerHTML = st === 'approved' ? '✅ <b>You are in.</b> Join Google Meet with your meeting mail ID – you will enter directly.<br><span class="ml">നിങ്ങൾക്ക് പ്രവേശനം ലഭിച്ചു. മീറ്റിംഗ് മെയിൽ ഐഡി ഉപയോഗിച്ച് Google Meet-ൽ ചേരുക.</span>'
-          : st === 'denied' ? '🚫 The moderator has not admitted you to this meeting. Please contact the KNPL committee.<br><span class="ml">ഈ മീറ്റിംഗിൽ പ്രവേശനം അനുവദിച്ചിട്ടില്ല.</span>'
-          : '⏳ <b>Waiting room.</b> The moderator will let you in shortly – keep this page open.<br><span class="ml">കാത്തിരിപ്പ് മുറി – മോഡറേറ്റർ ഉടൻ പ്രവേശിപ്പിക്കും. ഈ പേജ് തുറന്നുവെക്കുക.</span>';
-        if (st === 'approved' && my.meet) { $('jMeet').href = my.meet; $('jMeet').classList.remove('hidden'); if (!seen.in) { seen.in = 1; store('knpl.md.seen.' + mid, seen); if (navigator.vibrate) navigator.vibrate([80, 60, 80]); toast('✅ You are in! Tap Join Google Meet.', 5000); } }
-        else $('jMeet').classList.add('hidden');
-        $('jHand').classList.toggle('hidden', st !== 'approved');
+        let st = my.status === 'none' ? 'waiting' : my.status || me.status || 'waiting';
+        if (my.status === 'none') api('checkin', { contactId: me.id }).catch(() => {});
+        if (my.room) pass = my.room;
+        if (s.ended) { if (KRoom.inCall) { await KRoom.leave(); exitRoom(); } st = 'ended'; }
+        else if (st === 'removed' || st === 'denied') { if (KRoom.inCall) { await KRoom.leave(); exitRoom(); } }
+        else if (st === 'approved') {
+          if (KRoom.inCall) st = 'incall';
+          else if (my.roomError) st = 'error';
+          else if (s.notStarted || !my.room) st = 'notstarted';
+          else if (gesture && lastStatus !== 'left') { st = 'incall'; enterRoom(my.room); }
+        }
+        if (lastStatus === 'left' && st === 'approved') st = 'left';
+        if (st !== 'incall' && st !== lastStatus) setStatus(st, my.roomError);
+        if (st !== 'incall') lastStatus = st;
+        if (KRoom.inCall) KRoom.setHand(!!my.hand);
+        $('jHand').classList.add('hidden');
       }
       $('jAgenda').innerHTML = (s.agenda || []).map((a, i) => `<li class="${!s.notStarted && i === s.current ? 'now' : !s.notStarted && i < s.current ? 'done' : ''}">${esc(a)}${!s.notStarted && i === s.current ? ' <span class="live-tag">NOW</span>' : ''}</li>`).join('');
-      renderNow(s); renderNotice(s, o.me || {}); renderHand((o.me || {}).hand);
+      renderNow(s); renderNotice(s, my);
       const tm = (s.scene && s.scene.data && s.scene.data.team) || { moderator: s.moderator, presenter: s.presenter };
       const person = (x, ic, lbl, cls) => x ? `<div class="jt ${cls}">${x.photo ? `<img src="${esc(x.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=jt-i>${ic}</span>'">` : `<span class="jt-i">${ic}</span>`}<div><small>${ic} ${lbl}</small><b>${esc(x.name)}</b></div>${cls === 'pres' ? '<span class="jt-live">● LIVE</span>' : ''}</div>` : '';
-      const th = person(tm.presenter, '🎤', 'Presenting now · അവതരിപ്പിക്കുന്നത്', 'pres') + person(tm.moderator, '🛡', 'Moderator · മോഡറേറ്റർ', 'mod');
+      const th = person(tm.presenter, '🎤', 'Presenting now · അവതരിപ്പിക്കുന്നത്', 'pres') + person(tm.moderator, '🛡', 'Admin · അഡ്മിൻ', 'mod');
       $('jTeam').innerHTML = th; $('jTeam').classList.toggle('hidden', !th || s.notStarted);
-      const tok = (o.me || {}).ptok; $('jPres').classList.toggle('hidden', !tok);
+      const tok = my.ptok; $('jPres').classList.toggle('hidden', !tok);
       if (tok) $('jPresGo').href = 'index.html?pt=' + encodeURIComponent(tok);
-      const inMeet = !me || (o.me || {}).status === 'approved';
-      renderPoll(inMeet ? s.poll : null, o.results); renderQuiz(inMeet ? s.quiz : null, (o.me || {}).quiz, o.quizStats);
+      const inMeet = !!me && my.status === 'approved' && !s.ended;
+      renderPoll(inMeet ? s.poll : null, o.results); renderQuiz(inMeet ? s.quiz : null, my.quiz, o.quizStats);
     } catch (e) { $('jWhen').textContent = e.message; }
   }
   function renderNow(s) {
@@ -113,15 +176,15 @@
   function renderNotice(s, m) {
     const n = m.notice, box = $('jNotice'); let html = '', cls = '';
     if (n && n.at > (seen.n || 0)) {
-      if (n.type === 'floor') { html = '🎤 <b>Your turn!</b> Unmute your mic in Google Meet and speak.<br><span class="ml">നിങ്ങളുടെ ഊഴം – Google Meet-ൽ മൈക്ക് ഓൺ ചെയ്ത് സംസാരിക്കുക.</span>'; cls = 'go'; }
-      if (n.type === 'mute') { html = '🔇 <b>Please mute your mic</b> in Google Meet.<br><span class="ml">ദയവായി Google Meet-ൽ മൈക്ക് മ്യൂട്ട് ചെയ്യുക.</span>'; cls = 'stop'; }
+      if (n.type === 'floor') { if (KRoom.inCall && box.dataset.at !== String(n.at)) { box.dataset.at = n.at; seen.n = n.at; store('knpl.md.seen.' + mid, seen); KRoom.askUnmute('🎤 <b>Your turn!</b> Tap Unmute and speak.<br><span class="ml">നിങ്ങളുടെ ഊഴം – Unmute അമർത്തി സംസാരിക്കുക.</span>'); return; } html = '🎤 <b>Your turn!</b> Tap <b>Mic</b> and speak.<br><span class="ml">നിങ്ങളുടെ ഊഴം – മൈക്ക് ഓൺ ചെയ്ത് സംസാരിക്കുക.</span>'; cls = 'go'; }
+      if (n.type === 'mute') { html = '🔇 <b>Please mute your mic.</b><br><span class="ml">ദയവായി മൈക്ക് മ്യൂട്ട് ചെയ്യുക.</span>'; cls = 'stop'; }
       if (n.type === 'done') { html = '🙏 Thank you! Please mute your mic now.<br><span class="ml">നന്ദി! ഇനി മൈക്ക് മ്യൂട്ട് ചെയ്യുക.</span>'; cls = 'stop'; }
       if (n.type === 'presenter') { html = '🎤 <b>You are the presenter now!</b> Tap "Open presenter console" below.<br><span class="ml">നിങ്ങളാണ് ഇപ്പോൾ അവതാരകൻ – താഴെയുള്ള ബട്ടൺ അമർത്തുക.</span>'; cls = 'go'; }
       if (n.type === 'presenterOff') { html = '🙏 Thank you! Your presenter turn has ended.<br><span class="ml">നന്ദി! അവതരണം പൂർത്തിയായി.</span>'; cls = 'stop'; }
       if (n.type === 'unmute') { html = '🎤 You may unmute and speak.<br><span class="ml">മൈക്ക് ഓൺ ചെയ്ത് സംസാരിക്കാം.</span>'; cls = 'go'; }
       if (html && box.dataset.at !== String(n.at) && navigator.vibrate) navigator.vibrate([120, 80, 120]);
       box.dataset.at = n.at;
-    } else if (s.muteAllAt && s.muteAllAt > (seen.all || 0)) { html = '🔇 <b>Please keep your mic muted</b> unless the presenter calls you.<br><span class="ml">അവതാരകൻ വിളിക്കുമ്പോഴല്ലാതെ മൈക്ക് മ്യൂട്ട് ചെയ്യുക.</span>'; cls = 'stop'; box.dataset.all = s.muteAllAt; }
+    } else if (s.muteAllAt && s.muteAllAt > (seen.all || 0)) { html = '🔇 <b>Please keep your mic muted</b> unless the admin calls you.<br><span class="ml">അഡ്മിൻ വിളിക്കുമ്പോഴല്ലാതെ മൈക്ക് മ്യൂട്ട് ചെയ്യുക.</span>'; cls = 'stop'; box.dataset.all = s.muteAllAt; }
     if (!html) { box.classList.add('hidden'); return; }
     box.className = 'j-notice ' + cls; box.innerHTML = html + '<button class="j-ok-btn" id="jNoticeOk">OK</button>';
     $('jNoticeOk').onclick = () => { if (box.dataset.at) seen.n = +box.dataset.at; if (box.dataset.all) seen.all = +box.dataset.all; store('knpl.md.seen.' + mid, seen); box.classList.add('hidden'); };
@@ -206,11 +269,13 @@
 
   /* ---------- start ---------- */
   if (!mid) { $('jWhen').textContent = 'This link is incomplete. Please use the link shared in the KNPL group.'; $('jIdent').classList.add('hidden'); return; }
-  if (me && !me.email) { me = null; localStorage.removeItem(meKey); }
+  if (me && !me.email && !me.mail) { me = null; localStorage.removeItem(meKey); }
   if (me) showDone();
-  else if (cParam) { api('who', { c: cParam }).then(o => { if (o.found) showConfirm(o.contact); else step('phone'); }).catch(e => { $('fErr').textContent = e.message; }); step(''); }
-  else step('phone');
+  else if (cParam) { step(''); api('who', { c: cParam }).then(o => { if (o.found) showConfirm(o.contact, ''); else step('jMailStep'); }).catch(e => { step('jMailStep'); $('fErr').textContent = e.message; }); }
+  else if (who && who.id) showConfirm(who, '');
+  else step('jMailStep');
   refresh();
-  setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 5000 + Math.floor(Math.random() * 1500));
+  setInterval(() => { if (document.visibilityState === 'visible' || KRoom.inCall) refresh(); }, 4000 + Math.floor(Math.random() * 1500));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+  window.addEventListener('beforeunload', e => { if (KRoom.inCall) { e.preventDefault(); e.returnValue = ''; } });
 })();
