@@ -89,7 +89,7 @@
       if (s && s.name && (s.at || 0) > lastAt + 500 && s.data) { lastAt = s.at; render(s.name, s.data); }
     } catch (e) {}
   }
-  if (BACKEND && mid) setInterval(poll, 3000);
+  if (BACKEND && mid) setInterval(poll, 2000);
 
   $('fsBtn').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
   setInterval(() => { $('hClock').textContent = new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }); }, 1000);
