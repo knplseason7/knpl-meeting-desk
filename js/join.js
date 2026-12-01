@@ -159,7 +159,12 @@
       const tok = my.ptok; $('jPres').classList.toggle('hidden', !tok);
       if (tok) $('jPresGo').href = 'index.html?pt=' + encodeURIComponent(tok);
       const inMeet = !!me && my.status === 'approved' && !s.ended;
-      renderPoll(inMeet ? s.poll : null, o.results); renderQuiz(inMeet ? s.quiz : null, my.quiz, o.quizStats);
+      // results stay only while that slide is on screen; open polls/quizzes always show; members can close a card
+      const sc = (s.scene && s.scene.name) || '';
+      const pq = s.poll, zq = s.quiz;
+      const pollOn = pq && (pq.state === 'open' || sc === 'poll') && seen.xp !== pq.id + ':' + pq.state + ':' + (pq.showResults ? 1 : 0);
+      const quizOn = zq && (zq.state !== 'closed' || ['quiz', 'quizres', 'explain'].includes(sc)) && seen.xq !== zq.id + ':' + zq.state;
+      renderPoll(inMeet && pollOn ? pq : null, o.results); renderQuiz(inMeet && quizOn ? zq : null, my.quiz, o.quizStats);
     } catch (e) { $('jWhen').textContent = e.message; }
   }
   function renderNow(s) {
@@ -207,6 +212,10 @@
     try { await api('hand', { up: true, q: $('handQ').value.trim(), name: me.name, role: me.role, team: me.team }); $('handDlg').close(); renderHand('up'); toast('✋ Hand raised – the presenter will call you. · കൈ ഉയർത്തി'); if (navigator.vibrate) navigator.vibrate(40); }
     catch (e) { toast(e.message, 4000); }
   };
+
+  /* members can close a poll / quiz card (it comes back if a new one starts) */
+  ['jPoll', 'jQuiz'].forEach(id => { const x = document.createElement('button'); x.className = 'j-x'; x.title = 'Close'; x.textContent = '✕'; $(id).prepend(x);
+    x.onclick = () => { const st = last && last.state; if (!st) return; if (id === 'jPoll' && st.poll) seen.xp = st.poll.id + ':' + st.poll.state + ':' + (st.poll.showResults ? 1 : 0); if (id === 'jQuiz' && st.quiz) seen.xq = st.quiz.id + ':' + st.quiz.state; store('knpl.md.seen.' + mid, seen); $(id).classList.add('hidden'); }; });
 
   /* ---------- poll ---------- */
   function renderPoll(p, res) {
