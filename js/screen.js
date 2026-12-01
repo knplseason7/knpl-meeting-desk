@@ -16,7 +16,7 @@
     new QRCode(el, { text, width: size, height: size, colorDark: '#0b1f3a', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
   }
   const ICON = window.KNPL_ROLE_ICON || {};
-  let lastAt = 0, TEAM = {};
+  let lastAt = 0, lastKey = '', TEAM = {};
 
   function render(scene, d) {
     document.body.dataset.scene = scene;
@@ -76,7 +76,7 @@
     }
   }
 
-  function onMsg(m) { if (m && m.type === 'scene') { lastAt = Math.max(lastAt, m.at || 0); render(m.scene, m.data || {}); } }
+  function onMsg(m) { if (m && m.type === 'scene') { if ((m.at || 0) < lastAt) return; lastAt = m.at || 0; lastKey = m.scene + '|' + JSON.stringify(m.data || {}); render(m.scene, m.data || {}); } }
   if (chan) chan.onmessage = e => onMsg(e.data);
   window.addEventListener('storage', e => { if (e.key === 'knpl.md.scene' && e.newValue) try { onMsg(JSON.parse(e.newValue)); } catch (err) {} });
 
@@ -86,7 +86,7 @@
     try {
       const r = await fetch(BACKEND, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'mstate', meetingId: mid }) });
       const o = await r.json(); const s = o.state && o.state.scene;
-      if (s && s.name && (s.at || 0) > lastAt + 500 && s.data) { lastAt = s.at; render(s.name, s.data); }
+      if (s && s.name && s.data && (s.at || 0) >= lastAt) { const k = s.name + '|' + JSON.stringify(s.data); if ((s.at || 0) > lastAt || k !== lastKey) { lastAt = s.at || 0; lastKey = k; render(s.name, s.data); } }
     } catch (e) {}
   }
   if (BACKEND && mid) setInterval(poll, 2000);

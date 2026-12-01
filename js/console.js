@@ -331,11 +331,12 @@
   $('shClose').onclick = () => { shDlg.close(); if (sh.m.id === 'directory') renderPeople(); else renderMeetings(); };
 
   /* ================= LIVE ================= */
+  let sceneAt = 0, sceneOwner = '';
   let timerT = null, pulseT = null, scene = 'welcome', remoteAtt = [], hands = [], lastHandsN = 0, applied = 0;
   function openLive(id) {
     if (KRoom.inCall && roomMid && roomMid !== id) { KRoom.leave(); roomMid = null; }
     cur = id; const m = mt(id); if (!m.startedAt || m.date !== today()) m.startedAt = Date.now(); m.current = m.current || 0; Store.save();
-    show('live'); pushLive(); sendScene('welcome');
+    show('live'); pushLive(); sceneAt = 0; sceneOwner = ''; sendScene('welcome', !!PT);
     const fm = fixedMod();
     if (fm && !PT && Store.conn.url) { if (m.moderator !== fm.name) { m.moderator = fm.name; Store.save(); }
       Store.call('modCheckin', { meetingId: id, contactId: fm.id }).then(o => { remoteAtt = o.list || remoteAtt; renderAtt(); toast(`🛡 ${first(fm.name)} marked present as admin${fm.team ? ' · ' + fm.team : ''}.`, 4000); }).catch(e => toast(e.message, 4000)); }
@@ -396,22 +397,27 @@
     const p = (m.polls || []).slice(-1)[0], q = curQuiz();
     try {
       const o = await Store.call('pulse', { meetingId: m.id, pollId: p && p.state !== 'draft' ? p.id : '', quizId: q && q.state !== 'draft' ? q.id : '' });
+      adoptRemote(m, o.live);
       remoteAtt = o.checkins || []; m.attCount = attPeople().length; renderAtt();
       hands = o.hands || []; renderHands();
       if (o.results && p) { p.counts = p.options.map(op => o.results.counts[op] || 0); p.total = o.results.total; renderPoll(); if (scene === 'poll') sendScene('poll', true); }
       if (o.quiz && q) { q.results = o.quiz; renderQuizLive(); if (scene === 'quiz' || scene === 'quizres') sendScene(scene, true); }
       if (o.live) { const np = o.live.presenter || null; if (JSON.stringify(np) !== JSON.stringify(curPresenter)) { curPresenter = np; renderPresenter(); renderAtt(); sendScene(scene, true); } }
-      adoptRemote(m, o.live);
       if (scene === 'attendance') sendScene('attendance', true);
     } catch (e) { console.warn(e); }
   }
   /* changes made from the other console (presenter ↔ moderator) */
   function adoptRemote(m, L) {
+    const sBy = L && L.scene && (L.scene.by || L.by);
+    if (sBy && sBy !== myId && L.scene.name && (L.scene.at || 0) > sceneAt) {
+      sceneAt = L.scene.at; sceneOwner = sBy; scene = L.scene.name;
+      document.querySelectorAll('#sceneBar button').forEach(b => b.classList.toggle('active', b.dataset.scene === scene));
+      if (chan) chan.postMessage({ type: 'scene', scene, data: L.scene.data || {}, at: L.scene.at });
+    }
     if (!L || L.by === myId || (L.at || 0) <= applied) return; applied = L.at;
     if (typeof L.current === 'number' && L.current !== m.current) { m.current = L.current; renderAgenda(); }
     if (L.poll) { let p = (m.polls || []).find(x => x.id === L.poll.id); if (!p) { p = Object.assign({ counts: [], total: 0 }, L.poll); (m.polls = m.polls || []).push(p); } p.state = L.poll.state; p.showResults = L.poll.showResults; renderPoll(); }
     if (L.quiz) { let q = (m.quizzes || []).find(x => x.id === L.quiz.id); if (!q) { q = { id: L.quiz.id, title: L.quiz.title, questions: L.quiz.questions.map(x => Object.assign({ answer: -1 }, x)) }; (m.quizzes = m.quizzes || []).push(q); } q.state = L.quiz.state; renderQuiz(); }
-    if (L.scene && L.scene.name && L.scene.name !== scene) { scene = L.scene.name; document.querySelectorAll('#sceneBar button').forEach(b => b.classList.toggle('active', b.dataset.scene === scene)); if (chan) chan.postMessage({ type: 'scene', scene, data: L.scene.data || {}, at: Date.now() }); }
     Store.save();
   }
 
@@ -471,12 +477,14 @@
     return c;
   }
   function sendScene(name, quiet) {
+    if (quiet && sceneOwner && sceneOwner !== myId) return; // the other console is driving the screen
     scene = name;
     document.querySelectorAll('#sceneBar button').forEach(b => b.classList.toggle('active', b.dataset.scene === name));
-    const data = sceneData(name), msg = { type: 'scene', scene: name, data, at: Date.now() };
+    const data = sceneData(name), msg = { type: 'scene', scene: name, data, at: quiet && sceneAt && name === scene ? sceneAt : Date.now() };
     try { localStorage.setItem('knpl.md.scene', JSON.stringify(msg)); } catch (e) {}
     if (chan) chan.postMessage(msg);
-    if (!quiet || name === 'attendance' || name === 'poll' || name === 'quiz' || name === 'quizres') pushLive({ scene: { name, data: name === 'board' ? {} : data, at: msg.at } });
+    if (!quiet) { sceneAt = msg.at; sceneOwner = myId; }
+    if (!quiet || name === 'attendance' || name === 'poll' || name === 'quiz' || name === 'quizres') pushLive({ scene: { name, data: name === 'board' ? {} : data, at: msg.at, by: sceneOwner || myId } });
   }
 
   /* ---------- AI rules assistant ---------- */
