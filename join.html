@@ -11,8 +11,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/base.css?v=3">
-<link rel="stylesheet" href="css/knpl.css?v=14">
-<link rel="stylesheet" href="css/room.css?v=4">
+<link rel="stylesheet" href="css/knpl.css?v=16">
+<link rel="stylesheet" href="css/room.css?v=5">
 </head>
 <body class="join">
 <header class="j-head">
@@ -70,8 +70,8 @@
   <section class="card j-card j-pres hidden" id="jPres">
     <div class="j-pres-i">🎤</div>
     <h2>You are the presenter</h2>
-    <p class="small">The admin has made you the presenter. Open the presenter console in a new tab; to show slides, use <b>Present now</b> in the meeting.<br><span class="ml">അഡ്മിൻ നിങ്ങളെ അവതാരകനായി തിരഞ്ഞെടുത്തു. പ്രസന്റർ കൺസോൾ തുറക്കുക; സ്ലൈഡ് കാണിക്കാൻ മീറ്റിംഗിലെ Present now അമർത്തുക.</span></p>
-    <a class="btn gold big-btn" id="jPresGo" target="_blank" rel="noopener">Open presenter console ›</a>
+    <p class="small">The admin has made you the presenter. Tap below – the meeting moves to your presenter console with all the controls (slides, polls, quiz, rules assistant, mute).<br><span class="ml">അഡ്മിൻ നിങ്ങളെ അവതാരകനായി തിരഞ്ഞെടുത്തു. താഴെ അമർത്തുക – എല്ലാ നിയന്ത്രണങ്ങളോടും കൂടി പ്രസന്റർ കൺസോളിൽ മീറ്റിംഗ് തുടരാം.</span></p>
+    <a class="btn gold big-btn" id="jPresGo">Open presenter console ›</a>
   </section>
 
   <section class="card j-card j-team hidden" id="jTeam"></section>
@@ -94,7 +94,7 @@
     <div id="jQuizBody"></div>
   </section>
 
-  <section class="card j-card" id="jAgendaCard"><h3>Agenda · അജണ്ട</h3><ol id="jAgenda" class="j-agenda"></ol></section>
+  <details class="card j-card j-agd" id="jAgendaCard"><summary>Agenda · അജണ്ട</summary><ol id="jAgenda" class="j-agenda"></ol></details>
   <p class="love">Team KNPL · ടീം സമം, കളി കേമം</p>
 </main>
 
@@ -114,7 +114,7 @@
 <div id="toast" class="toast"></div>
 <script src="js/config.js?v=3"></script>
 <script src="https://unpkg.com/@daily-co/daily-js"></script>
-<script src="js/room.js?v=2"></script>
-<script src="js/join.js?v=11"></script>
+<script src="js/room.js?v=3"></script>
+<script src="js/join.js?v=12"></script>
 </body>
 </html>

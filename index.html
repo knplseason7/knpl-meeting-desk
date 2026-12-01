@@ -11,8 +11,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/base.css?v=3">
-<link rel="stylesheet" href="css/knpl.css?v=15">
-<link rel="stylesheet" href="css/room.css?v=4">
+<link rel="stylesheet" href="css/knpl.css?v=16">
+<link rel="stylesheet" href="css/room.css?v=5">
 </head>
 <body class="console">
 
@@ -197,6 +197,7 @@
 
       <div class="lc-foot">
         <button class="btn gold" id="lcFinish">📄 Minutes (MoM)</button>
+        <button class="btn primary" id="lcSummary">📝 Meeting summary</button>
         <button class="btn primary" id="lcGuide">📘 Malayalam guide</button>
       </div>
     </div>
@@ -409,6 +410,17 @@
   </form>
 </dialog>
 
+<dialog id="sumDlg" class="dlg">
+  <form method="dialog">
+    <h2>📝 Meeting summary</h2>
+    <p class="muted small">In simple language, from what was said (subtitles), the rules-assistant answers, decisions, polls and quiz – with presenter, attendance and topics. Includes points to refine in the rules. Edit anything before downloading.</p>
+    <div class="row-gap wrap"><button type="button" class="btn" id="sumMake">✨ Make again</button><span id="sumMsg" class="muted small"></span></div>
+    <textarea id="sumText" rows="18" class="mom-text"></textarea>
+    <div class="dlg-actions"><button type="button" class="btn" id="sumClose">Close</button><span class="grow"></span>
+      <button type="button" class="btn" id="sumPdf">⬇ PDF</button><button type="button" class="btn primary" id="sumSend">Share on WhatsApp</button></div>
+  </form>
+</dialog>
+
 <!-- guide dialog -->
 <dialog id="gDlg" class="dlg wide">
   <form method="dialog">
@@ -442,7 +454,7 @@
 <script src="js/store.js?v=6"></script>
 <script src="js/docs.js?v=5"></script>
 <script src="https://unpkg.com/@daily-co/daily-js"></script>
-<script src="js/room.js?v=2"></script>
-<script src="js/console.js?v=15"></script>
+<script src="js/room.js?v=3"></script>
+<script src="js/console.js?v=16"></script>
 </body>
 </html>

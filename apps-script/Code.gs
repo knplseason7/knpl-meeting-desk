@@ -15,6 +15,7 @@ const SHEETS = {
   Contacts: ['id', 'name', 'whatsapp', 'role', 'team', 'notes', 'added', 'source', 'regId', 'email', 'emailAck', 'photo', 'photoSrc'],
   Checkins: ['meetingId', 'contactId', 'name', 'role', 'team', 'whatsapp', 'deviceId', 'time', 'status', 'email', 'joined'],
   Votes: ['meetingId', 'pollId', 'option', 'name', 'deviceId', 'time'],
+  Transcript: ['meetingId', 'time', 'name', 'lang', 'text', 'english'],
   QuizAnswers: ['meetingId', 'quizId', 'deviceId', 'contactId', 'name', 'answers', 'score', 'total', 'time']
 };
 
@@ -40,10 +41,10 @@ function setup() {
 function doGet() { return ContentService.createTextOutput('KNPL Meeting Desk backend is running.'); }
 
 /* presenters sign in with a code and may only use these */
-const CODE_OK = ['roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'ping', 'load', 'save', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'ask', 'mom', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide', 'codeMe', 'presenterSet'];
+const CODE_OK = ['summary', 'roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'ping', 'load', 'save', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'ask', 'mom', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide', 'codeMe', 'presenterSet'];
 /* the presenter the moderator picks gets a one-meeting pass (no code needed) */
-const PT_OK = ['ping', 'load', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'upload', 'ask', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'ptMe'];
-const PRESENTER = ['roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'codes', 'codeSave', 'codeMe', 'presenterSet', 'saveMeeting', 'ptMe', 'ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
+const PT_OK = ['roomPresenter', 'approve', 'ping', 'load', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'upload', 'ask', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'ptMe'];
+const PRESENTER = ['summary', 'roomPresenter', 'roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'codes', 'codeSave', 'codeMe', 'presenterSet', 'saveMeeting', 'ptMe', 'ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
   'logAdd', 'syncPhotos', 'contacts', 'contactsSave', 'contactDelete', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide'];
 function doPost(e) {
   let req = {};
@@ -62,6 +63,9 @@ function doPost(e) {
     const fn = {
       ping: () => ({ account: Session.getEffectiveUser().getEmail(), ai: !!aiKey(), room: !!dailyKey() }),
       roomAdmin: () => roomAdmin(req),
+      roomPresenter: () => roomToken(req.pt.mid, req.pt.name + ' (Presenter)', req.pt.contactId || 'presenter', true),
+      cc: () => cc(req),
+      summary: () => summary(req),
       roomEject: () => roomEject(req),
       dailyKeySet: () => dailyKeySet(req),
       codes: () => ({ list: codeList() }),
@@ -406,6 +410,7 @@ function modCheckin(req) {
 }
 /* admin lets people in (Admit / Deny), or removes them from the call */
 function approve(req) {
+  if (req.pt && req.status === 'removed') throw new Error('Only the admin can remove people from the meeting.');
   const mid = req.meetingId, ids = (req.ids || []).map(String), st = ['denied', 'removed', 'waiting'].indexOf(req.status) >= 0 ? req.status : 'approved';
   locked(() => {
     const sh = headed('Checkins'); const data = rows('Checkins');
@@ -573,6 +578,46 @@ function memberRoom(mid, dev) {
 function roomAdmin(req) {
   const st = getLive(req.meetingId); if (st && st.ended) patchLive(req.meetingId, { ended: 0 });
   return roomToken(req.meetingId, (req.name || 'Admin') + ' (Admin)', req.contactId || 'admin', true);
+}
+/* subtitles: the speaker's device sends each finished sentence once; we return it in English and Malayalam */
+function cc(req) {
+  const p = PropertiesService.getScriptProperties();
+  const ok = (req.key && req.key === p.getProperty('SECRET_KEY')) || (req.code && codeFind(req.code)) || (req.ptok && ptFind(req.ptok))
+    || String(cache().get('st_' + req.meetingId + '_' + req.deviceId) || '').replace(/"/g, '') === 'approved';
+  if (!ok) throw new Error('Subtitles are only for people in the meeting.');
+  const text = String(req.text || '').trim().slice(0, 400); if (!text) return { en: '', ml: '' };
+  const rk = 'ccn_' + (req.deviceId || req.ptok || 'x'); const n = Number(cache().get(rk) || 0); if (n > 40) throw new Error('Too many subtitles – slow down.'); cache().put(rk, String(n + 1), 60);
+  const hk = 'cct_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text)); let hit = cget(hk);
+  const keep = r => { try { sheet('Transcript').appendRow([req.meetingId, new Date(), String(req.name || '').replace(/\s*\((Admin|Presenter)\)$/, '').slice(0, 80), String(req.from || ''), text, r.en || '']); } catch (e) {} return r; };
+  if (hit) return keep(hit);
+  const o = gemini([{ text: 'Live meeting subtitles for KNPL (Kerala Namboodiris Premier League, a cricket league). Translate this spoken sentence. Keep names, numbers and cricket terms. Fix obvious speech-recognition slips only. Return JSON {"en":"English","ml":"Malayalam (Malayalam script)"} and nothing else.\nSentence: ' + text }], true);
+  const res = { en: String(o.en || '').slice(0, 500), ml: String(o.ml || '').slice(0, 700) }; cput(hk, res, 21600); return keep(res);
+}
+/* meeting summary in simple language: what was discussed (from the subtitles), answers given, decisions, and points to refine in the rules */
+function summary(req) {
+  headed('Transcript');
+  const tz = (Session.getScriptTimeZone && Session.getScriptTimeZone()) || 'Asia/Kolkata';
+  const lines = rows('Transcript').filter(r => r[0] === req.meetingId).map(r => `[${r[1] instanceof Date ? Utilities.formatDate(r[1], tz, 'HH:mm') : ''}] ${r[2]}: ${r[5] || r[4]}`);
+  let talk = lines.join('\n'); if (talk.length > 90000) talk = talk.slice(0, 30000) + '\n…\n' + talk.slice(-58000);
+  const prompt = [
+    'You write the official MEETING SUMMARY for KNPL (Kerala Namboodiris Premier League), for everyone\'s reference and records, and to help the committee refine the rules and norms.',
+    'Use SIMPLE, plain English (short sentences, no jargon). Use only the facts below – never invent names, numbers or decisions.',
+    secretRule(req),
+    'Return Markdown with exactly these sections:',
+    '# Meeting Summary – <meeting title>',
+    '## Meeting details  (date, time, meeting for, presenter, admin, topic/agenda, attendance count, teams represented – as bullets)',
+    '## Attendance  (present names with role/team; then invited but absent, if given)',
+    '## What was discussed  (one ### sub-heading per agenda topic, 2–6 simple bullets each, from the discussion transcript and notes)',
+    '## Questions raised and answers given  (each as "- **Q:** … — **A:** …" in simple words; include rules-assistant answers)',
+    '## Decisions taken',
+    '## Polls and quiz  (results in one line each; mention points people found hard)',
+    '## Points to refine in the rules and norms  (where the discussion showed confusion, gaps, disagreement or suggestions – each with a short suggested fix; say "None noted" if none)',
+    '## Action items  (task – person – by when, if known)',
+    'End with "With Regards," and "Team KNPL".',
+    '', 'MEETING FACTS (from the Meeting Desk):', String(req.facts || '').slice(0, 40000),
+    '', 'DISCUSSION TRANSCRIPT (from live subtitles; may contain speech-recognition slips – use the meaning, not the exact words):', talk || '(no subtitles were recorded – use the facts only)'
+  ].join('\n');
+  return { text: gemini([{ text: prompt }], false), lines: lines.length };
 }
 /* End call for everyone: the room closes for all; members see "The meeting has ended". */
 function roomEject(req) {

@@ -86,6 +86,8 @@
     if (me.photo) $('jAv').innerHTML = `<img src="${esc(me.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.textContent='${ICON[me.role] || '🙂'}'">`; else $('jAv').textContent = ICON[me.role] || '🙂';
     $('jMail').textContent = `📧 ${me.mail || me.email || ''}`;
   }
+  /* the presenter moves to the presenter console in this same tab (the meeting goes with them) */
+  $('jPresGo').onclick = async e => { e.preventDefault(); const h = $('jPresGo').href; if (KRoom.inCall) await KRoom.leave(); try { sessionStorage.setItem('knpl.md.back', location.href); } catch (err) {} location.href = h; };
   $('jJoin').onclick = () => { gesture = true; if (pass) enterRoom(pass); };
   $('jAgain').onclick = async () => { gesture = true; try { const o = await api('checkin', { contactId: me.id, again: true }); me.status = o.status; refresh(); } catch (e) { toast(e.message, 4000); } };
 
@@ -97,6 +99,7 @@
     KRoom.mount($('jRoom'), { title: (last && last.state && last.state.title) || 'KNPL Meeting', name: me.name, toast,
       info: uid => roster[uid] || (String(uid) === String(me.id) ? me : {}),
       onHand: up => api('hand', up ? { up: true, q: '', name: me.name, role: me.role, team: me.team } : { up: false }).catch(() => {}),
+      translate: (text, from) => api('cc', { text, from, name: me.name }),
       onSync: () => setTimeout(refresh, Math.floor(Math.random() * 2500)),
       onLeft: why => { exitRoom(); lastStatus = ''; if (why === 'left') setStatus('left'); refresh(); } });
     try { await KRoom.join(p); api('joined').catch(() => {}); toast('✅ You are in the meeting · നിങ്ങൾ മീറ്റിംഗിലാണ്', 4000); }
@@ -158,7 +161,7 @@
       const th = person(tm.presenter, '🎤', 'Presenting now · അവതരിപ്പിക്കുന്നത്', 'pres') + person(tm.moderator, '🛡', 'Admin · അഡ്മിൻ', 'mod');
       $('jTeam').innerHTML = th; $('jTeam').classList.toggle('hidden', !th || s.notStarted);
       const tok = my.ptok; $('jPres').classList.toggle('hidden', !tok);
-      if (tok) $('jPresGo').href = 'index.html?pt=' + encodeURIComponent(tok);
+      if (tok) { $('jPresGo').href = 'index.html?pt=' + encodeURIComponent(tok); $('jPresGo').removeAttribute('target'); }
       const inMeet = !!me && my.status === 'approved' && !s.ended;
       // results stay only while that slide is on screen; open polls/quizzes always show; members can close a card
       const sc = (s.scene && s.scene.name) || '';
