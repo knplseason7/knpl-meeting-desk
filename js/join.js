@@ -54,7 +54,7 @@
   $('fNext').onclick = async () => {
     const ph = $('fPhone').value.replace(/\D/g, ''); if (ph.length < 10) { $('fErr').textContent = 'Please enter your 10-digit WhatsApp number. · 10 അക്ക നമ്പർ നൽകുക.'; return; }
     $('fNext').disabled = true; const mail = newMail;
-    try { const o = await api('who', { phone: ph, email: mail }); if (o.found) showConfirm(o.contact, mail); else step('jNewStep'); }
+    try { const o = await api('who', { phone: ph, email: mail }); if (o.found) showConfirm(o.contact, mail); else $('fErr').innerHTML = 'This number is not in the KNPL meeting directory. Only franchise owners, committee members, drafted players and approved team meeting attendees can join. Please contact your franchise owner.<br><span class="ml">ഈ നമ്പർ KNPL മീറ്റിംഗ് ഡയറക്ടറിയിൽ ഇല്ല. ദയവായി നിങ്ങളുടെ ടീം ഉടമയെ ബന്ധപ്പെടുക.</span>'; }
     catch (e) { $('fErr').textContent = e.message; } finally { $('fNext').disabled = false; }
   };
   $('jNotMe').onclick = () => { found = null; who = null; localStorage.removeItem('knpl.md.who'); $('fEmail').value = ''; step('jMailStep'); };

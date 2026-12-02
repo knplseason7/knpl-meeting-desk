@@ -110,6 +110,11 @@ function doPost(e) {
       guide: () => guide(req),
       syncPhotos: () => syncPhotos(),
       // public (members' phones)
+      pfLogin: () => pfLogin(req),
+      pfMe: () => pfMe(req),
+      pfMail: () => pfMail(req),
+      pfAdd: () => pfAdd(req),
+      pfRemove: () => pfRemove(req),
       profile: () => profile(req),
       profileSave: () => profileSave(req),
       mstate: () => mstate(req),
@@ -346,6 +351,74 @@ const maskEmail = e => e ? e.replace(/^(.)(.*)(@.*)$/, (m, a, b, d) => a + '*'.r
 const thumbOf = c => c.photo || ((String(c.photoSrc || '').match(/[-\w]{25,}/) || [])[0] ? 'https://lh3.googleusercontent.com/d/' + String(c.photoSrc).match(/[-\w]{25,}/)[0] + '=w240' : '');
 function pub(c) { return { id: c.id, name: c.name, role: c.role, team: c.team, regId: c.regId || '', photo: thumbOf(c), email: maskEmail(c.email), emailAck: !!c.emailAck }; }
 
+/* ---------- My KNPL meeting profile (one common link for everyone) ----------
+   Login: last 4 digits of the registered WhatsApp number. Only franchise owners, committee members, drafted players
+   and approved team meeting attendees may register a meeting mail ID. Owners can also add Team Meeting Attendees. */
+const MAIL_ROLES = ['Core Committee Member', 'Core Committee Member & Owner', 'Core Committee Member & Drafted Player', 'Sub Committee Member', 'Sub Committee Member & Drafted Player', 'Owner', 'Drafted Player', 'Team Meeting Attendee'];
+const COMMUNITIES = ['Namboodiri', 'KNPL Legacy Member'];
+const REG_SHEET_DEFAULT = '1yLTJPg-2sh2xjuF8jVH6imyHxF99tVRmd8RvdStvZpw';
+const mayMail = c => !!c && MAIL_ROLES.indexOf(String(c.role)) >= 0;
+const isOwner = c => !!c && /Owner/.test(String(c.role)) && !!c.team;
+const sameTeam = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+function pfLogin(req) {
+  const l4 = digits(req.last4); if (l4.length !== 4) throw new Error('Enter the last 4 digits of your registered WhatsApp number.');
+  const rk = 'pfl_' + l4; const n = Number(cache().get(rk) || 0); if (n > 30) throw new Error('Too many tries – please wait a few minutes.'); cache().put(rk, String(n + 1), 600);
+  const list = listContacts().filter(c => last10(c.whatsapp).slice(-4) === l4 && mayMail(c));
+  if (req.id) {
+    const c = list.find(x => x.id === String(req.id)); if (!c) throw new Error('Not found – check the last 4 digits.');
+    const s = Utilities.getUuid().replace(/-/g, ''); cput('pfs_' + s, c.id, 10800); return { s };
+  }
+  if (!list.length) return { list: [] };
+  return { list: list.map(c => ({ id: c.id, name: c.name, role: c.role, team: c.team || '', photo: thumbOf(c), num: '••••••' + l4 })) };
+}
+function pfWho(req) { const id = cget('pfs_' + req.s); const c = id && findContact(id, null); if (!c) throw new Error('Your session has ended – please enter the last 4 digits again.'); return c; }
+function pfMe(req) {
+  const c = pfWho(req), me = pub(c); me.email = c.email || ''; me.owner = isOwner(c);
+  if (me.owner) me.teamList = listContacts().filter(x => x.id !== c.id && sameTeam(x.team, c.team) && mayMail(x)).map(x => ({ id: x.id, name: x.name, role: x.role, photo: thumbOf(x), mail: !!(x.email && x.emailAck), mine: x.role === 'Team Meeting Attendee', notes: x.notes || '' }));
+  return { me };
+}
+function pfMail(req) {
+  const c = pfWho(req); if (!mayMail(c)) throw new Error('Meeting mail IDs are only for franchise owners, committee members, drafted players and approved team meeting attendees.');
+  const email = String(req.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email)) throw new Error('Please enter a valid mail ID.');
+  if (!req.ack) throw new Error('Please tick the confirmation.');
+  const other = listContacts().find(x => x.id !== c.id && String(x.email || '').toLowerCase() === email);
+  if (other) throw new Error('This mail ID is already registered for another member. Please use your own mail ID.');
+  locked(() => { const sh = headed('Contacts'); const data = rows('Contacts'); const i = data.findIndex(r => String(r[0]) === c.id); if (i < 0) throw new Error('Not found.'); sh.getRange(i + 2, C.email + 1, 1, 2).setValues([[email, new Date()]]); });
+  bustContacts(); return pfMe(req);
+}
+/* auction pool players by WhatsApp number (from the KNPL-7 registration Sheet) */
+function poolByPhone() {
+  const c = cache().get('pool_v1'); if (c) return JSON.parse(c);
+  const id = PropertiesService.getScriptProperties().getProperty('REG_SHEET_ID') || REG_SHEET_DEFAULT;
+  let ss; try { ss = SpreadsheetApp.openById(id); } catch (e) { throw new Error('Cannot read the KNPL-7 auction pool. Admin: share the "KNPL-7 Player Registration" Sheet with knplone@gmail.com.'); }
+  const tab = n => ss.getSheets().find(sh => sh.getName().indexOf(n) === 0);
+  const read = sh => { const v = sh.getDataRange().getValues(); const h = v.shift().map(x => String(x).trim()); return v.map(r => { const o = {}; h.forEach((k, i) => o[k] = r[i]); return o; }); };
+  const pool = {}; read(tab('Final Auction Pool') || tab('Auction Pool')).forEach(r => { if (r['Reg ID']) pool[String(r['Reg ID']).trim()] = { cat: String(r['Category'] || ''), name: String(r['Player Name'] || '') }; });
+  const map = {}; read(tab('Registrations')).forEach(r => { const reg = String(r['Reg ID'] || '').trim(); if (pool[reg]) { const ph = last10(r['WhatsApp']); if (ph.length === 10) map[ph] = { reg, cat: pool[reg].cat, name: pool[reg].name }; } });
+  const t = JSON.stringify(map); if (t.length < 95000) cache().put('pool_v1', t, 21600); return map;
+}
+function pfAdd(req) {
+  const o = pfWho(req); if (!isOwner(o)) throw new Error('Only franchise owners can add a Team Meeting Attendee.');
+  const name = String(req.name || '').trim().replace(/\s+/g, ' '), illam = String(req.illam || '').trim(), community = String(req.community || ''), phone = last10(req.phone), teamRole = String(req.teamRole || '').trim();
+  if (name.length < 3) throw new Error('Please enter the attendee\'s full name.');
+  if (illam.length < 2) throw new Error('Please enter the Illam / house name (Illaperu).');
+  if (COMMUNITIES.indexOf(community) < 0) throw new Error('The attendee must belong to the KNPL allowed community (Namboodiri, or a KNPL Legacy Member).');
+  if (phone.length !== 10) throw new Error('Please enter a valid 10-digit WhatsApp number.');
+  const dup = listContacts().find(x => last10(x.whatsapp) === phone); if (dup) throw new Error(`This number is already in the KNPL meeting directory (${dup.name}${dup.team ? ', ' + dup.team : ''}).`);
+  const p = poolByPhone()[phone];
+  if (p && p.cat !== 'Rising Star Core') throw new Error(`${p.name} (${p.reg}) is in the KNPL-7 auction pool as ${p.cat}. From the auction pool, only Rising Star Core players can be added as Team Meeting Attendees.`);
+  const notes = [`Illam: ${illam}`, `Community: ${community}`, teamRole ? `Team role: ${teamRole}` : '', p ? `Auction pool ${p.reg} (Rising Star Core)` : 'Not in auction pool', `Added by ${o.name} (owner) on ${Utilities.formatDate(new Date(), 'Asia/Kolkata', 'dd MMM yyyy')}`].filter(Boolean).join(' · ');
+  const added = saveContacts([{ name, whatsapp: phone, role: 'Team Meeting Attendee', team: o.team, notes, source: 'Team owner', regId: p ? p.reg : '' }]).find(x => last10(x.whatsapp) === phone);
+  return Object.assign(pfMe(req), { added: { id: added.id, name: added.name, phone } });
+}
+function pfRemove(req) {
+  const o = pfWho(req); if (!isOwner(o)) throw new Error('Only franchise owners can do this.');
+  const c = findContact(req.id, null); if (!c || c.role !== 'Team Meeting Attendee' || !sameTeam(c.team, o.team)) throw new Error('You can remove only the Team Meeting Attendees of your team.');
+  locked(() => { const sh = headed('Contacts'); const data = rows('Contacts'); const i = data.findIndex(r => String(r[0]) === c.id); if (i >= 0) sh.deleteRow(i + 2); }); bustContacts();
+  return pfMe(req);
+}
+
 /* attendee profile: the member sets the mail ID used for all KNPL meetings */
 function profile(req) {
   const c = findContact(req.c, null); if (!c) throw new Error('This link is not valid. Please ask the KNPL committee for your link.');
@@ -390,6 +463,7 @@ function syncPhotos() {
 function checkin(req) {
   if (!getLive(req.meetingId) && !meetingExists(req.meetingId)) throw new Error('Meeting not found. Please use the link from the KNPL group.');
   let c = findContact(req.contactId, req.phone, req.contactId || req.phone ? '' : req.email);
+  if (!c && req.phone) throw new Error('This number is not in the KNPL meeting directory. Only franchise owners, committee members, drafted players and approved team meeting attendees can join. Please contact your franchise owner.');
   if (!c) {
     if (!req.phone) throw new Error('This mail ID is not registered yet. Please enter your WhatsApp number once.');
     const name = String(req.name || '').trim(); if (name.length < 2) throw new Error('Please enter your name.');
@@ -398,6 +472,7 @@ function checkin(req) {
     c = saveContacts([{ name, whatsapp: req.phone, role: req.role, team: req.team, source: 'Self check-in' }]).find(x => last10(x.whatsapp) === last10(req.phone));
   }
   if (req.email && (!c.email || !c.emailAck || String(c.email).toLowerCase() !== String(req.email).trim().toLowerCase())) {
+    if (!mayMail(c)) throw new Error('Meeting mail IDs are only for franchise owners, committee members, drafted players and approved team meeting attendees. Please contact the KNPL committee.');
     const email = String(req.email).trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email)) throw new Error('Please enter a valid mail ID.');
     const other = listContacts().find(x => x.id !== c.id && String(x.email || '').toLowerCase() === email);
