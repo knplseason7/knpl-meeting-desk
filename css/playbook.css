@@ -1,8 +1,8 @@
-/* Sadya theme – banana-leaf green, rice white, payasam gold. Calm, minimal, one column on every screen. */
-:root{--leaf:#2f7340;--leaf-d:#235a31;--leaf-l:#e8f2e3;--rice:#fbf8f0;--gold:#c99a2e;--gold-l:#f6ebcf;--ink:#24301f;--mut:#6d7866;--red:#b4533f;--line:#e6e2d5}
-body.sadya{margin:0;background:var(--rice);color:var(--ink);font:16px/1.5 Inter,'Noto Sans Malayalam',system-ui,sans-serif;min-height:100vh}
-.sadya .hidden{display:none!important}
-.sadya .ml{font-family:'Noto Sans Malayalam',Inter,sans-serif}
+/* Playbook theme – KNPL navy tactics board with gold play-lines, matching the Meeting Desk. Calm, minimal, one column on every screen. */
+:root{--leaf:#13305a;--leaf-d:#0b1f3a;--leaf-l:#e8edf6;--rice:#f6f8fc;--gold:#c9a227;--gold-l:#f7eed2;--ink:#14213a;--mut:#64708a;--red:#b4433f;--line:#e2e7ef}
+body.pbk{margin:0;background:var(--rice);color:var(--ink);font:16px/1.5 Inter,'Noto Sans Malayalam',system-ui,sans-serif;min-height:100vh}
+.pbk .hidden{display:none!important}
+.pbk .ml{font-family:'Noto Sans Malayalam',Inter,sans-serif}
 .sd-head{position:relative;height:150px}
 .sd-leaf{position:absolute;inset:0;width:100%;height:100%}
 .sd-brand{position:relative;display:flex;align-items:center;gap:10px;max-width:480px;margin:0 auto;padding:18px 20px;color:#fff}
@@ -10,7 +10,7 @@ body.sadya{margin:0;background:var(--rice);color:var(--ink);font:16px/1.5 Inter,
 .sd-brand b{display:block;font:700 18px Montserrat,sans-serif;letter-spacing:.2px}
 .sd-brand small{opacity:.85;font-size:13px}
 .sd-main{max-width:480px;margin:-52px auto 0;padding:0 16px 32px;position:relative;display:flex;flex-direction:column;gap:14px}
-.sd-card{background:#fff;border-radius:22px;padding:22px;box-shadow:0 6px 24px rgba(36,48,31,.08);border:1px solid #efece2}
+.sd-card{background:#fff;border-radius:22px;padding:22px;box-shadow:0 6px 24px rgba(11,31,58,.10);border:1px solid #e8ecf3}
 #pfLogin{text-align:center}
 .sd-ic{font-size:30px;line-height:1}
 .sd-card h1{font:800 24px Montserrat,sans-serif;margin:6px 0 4px;color:var(--leaf-d)}
@@ -18,7 +18,7 @@ body.sadya{margin:0;background:var(--rice);color:var(--ink);font:16px/1.5 Inter,
 .sd-card h3{font:700 15px Montserrat,sans-serif;margin:0;color:var(--leaf-d)}
 .sd-sub{color:var(--mut);font-size:14px;margin:0 0 16px}
 .sd-pin{width:100%;box-sizing:border-box;font:700 34px Montserrat,sans-serif;letter-spacing:18px;text-align:center;padding:14px 0 14px 18px;border:2px solid var(--line);border-radius:16px;background:var(--rice);color:var(--leaf-d);outline:none}
-.sd-pin:focus,.sd-in:focus{border-color:var(--leaf);box-shadow:0 0 0 4px rgba(47,115,64,.12)}
+.sd-pin:focus,.sd-in:focus{border-color:var(--leaf);box-shadow:0 0 0 4px rgba(19,48,90,.14)}
 .sd-btn{display:block;width:100%;margin-top:14px;padding:14px;border:0;border-radius:14px;background:var(--leaf);color:#fff;font:700 16px Inter,sans-serif;cursor:pointer;transition:background .15s,transform .08s}
 .sd-btn:hover{background:var(--leaf-d)}.sd-btn:active{transform:scale(.98)}.sd-btn:disabled{opacity:.6}
 .sd-btn.ghost{background:var(--leaf-l);color:var(--leaf-d)}
@@ -47,13 +47,13 @@ select.sd-in{background-image:linear-gradient(45deg,transparent 50%,var(--mut) 5
 .sd-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .sd-count{background:var(--leaf-l);color:var(--leaf-d);font:700 12.5px Inter;border-radius:20px;padding:3px 10px}
 .sd-team{display:flex;flex-direction:column}
-.sd-tm{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #f1efe7}
+.sd-tm{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #eef1f6}
 .sd-tm:last-child{border-bottom:0}
 .sd-tm .grow{flex:1;min-width:0}.sd-tm b{font-size:14.5px}
 .sd-av{width:38px;height:38px;border-radius:50%;object-fit:cover;flex:none;display:grid;place-items:center;background:var(--gold-l);color:var(--leaf-d);font:800 14px Montserrat}
 .sd-st{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:13px;flex:none}
-.sd-st.ok{background:var(--leaf);color:#fff}.sd-st.no{background:#efe6cf;color:#8a6a1f}
-.sd-x{border:0;background:#f4efe3;color:var(--mut);width:28px;height:28px;border-radius:50%;cursor:pointer}
+.sd-st.ok{background:var(--leaf);color:#fff}.sd-st.no{background:#f7eed2;color:#8a6a1f}
+.sd-x{border:0;background:#eef1f6;color:var(--mut);width:28px;height:28px;border-radius:50%;cursor:pointer}
 .sd-empty{color:var(--mut);font-size:13.5px;margin:4px 0}
 .sd-add summary{display:flex;justify-content:space-between;align-items:center;font:700 15px Montserrat,sans-serif;color:var(--leaf-d);cursor:pointer;list-style:none}
 .sd-add summary::-webkit-details-marker{display:none}
@@ -68,7 +68,18 @@ select.sd-in{background-image:linear-gradient(45deg,transparent 50%,var(--mut) 5
 .sd-love{text-align:center;color:var(--leaf);font-size:13px;margin:6px 0 0;opacity:.8}
 .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,120px);background:var(--leaf-d);color:#fff;padding:11px 18px;border-radius:14px;font-size:14px;transition:transform .25s;z-index:50;max-width:90vw;text-align:center}
 .toast.show{transform:translate(-50%,0)}
-.sadya label.sd-chk{display:flex!important;flex-direction:row!important;align-items:center;justify-content:flex-start;gap:10px;text-align:left}
-.sadya label.sd-chk input{width:22px!important;height:22px;margin:0;padding:0}
-.sadya label.sd-chk span{font-weight:500}
+.pbk label.sd-chk{display:flex!important;flex-direction:row!important;align-items:center;justify-content:flex-start;gap:10px;text-align:left}
+.pbk label.sd-chk input{width:22px!important;height:22px;margin:0;padding:0}
+.pbk label.sd-chk span{font-weight:500}
 .sd-chev{font-size:12px}
+
+.pbk .sd-card{border-top:4px solid var(--gold)}
+.pbk .sd-card h1{color:var(--leaf-d)}
+.pbk .sd-btn{background:linear-gradient(135deg,var(--leaf-d),var(--leaf));box-shadow:0 4px 14px rgba(11,31,58,.22)}
+.pbk .sd-btn:hover{background:var(--leaf-d)}
+.pbk .sd-btn.ghost{background:var(--gold-l);color:var(--leaf-d);box-shadow:none}
+.pbk .sd-brand img{box-shadow:0 0 0 2px var(--gold)}
+.pbk .sd-brand small{color:#e5c158;opacity:1}
+.pbk .sd-love{color:var(--gold);font-weight:600}
+.pbk .sd-tick{background:var(--gold);color:var(--leaf-d)}
+.pbk .sd-st.ok{background:var(--leaf)}

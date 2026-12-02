@@ -5,31 +5,37 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="img/favicon.png">
 <link rel="apple-touch-icon" href="img/knpl-logo-512.png">
-<meta name="theme-color" content="#2a6a37">
+<meta name="theme-color" content="#0b1f3a">
 <title>My KNPL meeting profile</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/base.css?v=3">
-<link rel="stylesheet" href="css/sadya.css?v=2">
+<link rel="stylesheet" href="css/playbook.css?v=1">
 </head>
-<body class="sadya">
+<body class="pbk">
 <header class="sd-head">
-  <svg class="sd-leaf" viewBox="0 0 600 220" preserveAspectRatio="none" aria-hidden="true">
-    <defs><linearGradient id="lf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f8a4c"/><stop offset="1" stop-color="#2a6a37"/></linearGradient></defs>
-    <path d="M0 0H600V150C470 215 130 215 0 150Z" fill="url(#lf)"/>
-    <path d="M0 150C130 215 470 215 600 150" stroke="#9bc98f" stroke-width="3" fill="none" opacity=".55"/>
-    <g stroke="#8cc27f" stroke-width="1.4" opacity=".35" fill="none">
-      <path d="M40 0C70 60 80 120 70 176"/><path d="M110 0C135 70 140 130 132 190"/><path d="M180 0C200 70 205 140 198 200"/><path d="M250 0C265 70 268 140 264 206"/><path d="M320 0C330 70 332 140 330 208"/><path d="M390 0C398 70 398 140 396 206"/><path d="M460 0C462 70 460 140 462 198"/><path d="M530 0C528 70 524 130 528 186"/>
+  <svg class="sd-leaf" viewBox="0 0 600 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs><linearGradient id="bd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1f3a"/><stop offset="1" stop-color="#1d4277"/></linearGradient></defs>
+    <rect width="600" height="220" fill="url(#bd)"/>
+    <g fill="none" stroke="#fff" stroke-opacity=".13" stroke-width="2">
+      <ellipse cx="420" cy="120" rx="210" ry="150"/><ellipse cx="420" cy="120" rx="110" ry="80" stroke-dasharray="6 8"/>
+      <rect x="410" y="85" width="20" height="70" rx="2"/>
     </g>
+    <g fill="none" stroke="#e5c158" stroke-opacity=".55" stroke-width="2.2" stroke-linecap="round">
+      <path d="M300 60C340 30 380 40 400 70" stroke-dasharray="5 7"/><path d="M394 62l7 9-11 1"/>
+      <path d="M520 180C490 205 450 200 440 170" stroke-dasharray="5 7"/><path d="M446 177l-6-8 10-2"/>
+    </g>
+    <g stroke="#fff" stroke-opacity=".35" stroke-width="2.4" stroke-linecap="round"><path d="M290 52l12 12M302 52l-12 12M528 172l12 12M540 172l-12 12"/></g>
+    <g fill="none" stroke="#e5c158" stroke-opacity=".45" stroke-width="2.4"><circle cx="560" cy="60" r="8"/><circle cx="300" cy="170" r="8"/></g>
   </svg>
-  <div class="sd-brand"><img src="img/knpl-logo-128.png" alt="KNPL"><div><b>KNPL Meetings</b><small>മീറ്റിംഗ് മെയിൽ ഐഡി</small></div></div>
+  <div class="sd-brand"><img src="img/knpl-logo-128.png" alt="KNPL"><div><b>KNPL Meetings</b><small>Playbook Series · മെയിൽ ഐഡി</small></div></div>
 </header>
 
 <main class="sd-main">
   <!-- 1. log in -->
   <section class="sd-card" id="pfLogin">
-    <div class="sd-ic">🍃</div>
+    <div class="sd-ic">📘</div>
     <h1>Meeting Mail ID</h1>
     <p class="sd-sub">Last 4 digits of your WhatsApp number<br><span class="ml">വാട്ട്സ്ആപ്പ് നമ്പറിന്റെ അവസാന 4 അക്കം</span></p>
     <input id="pfL4" class="sd-pin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="• • • •" aria-label="Last 4 digits">
