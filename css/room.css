@@ -209,3 +209,7 @@ body.ptmode #lcSummary{display:none!important}
 .kr-pop-c{max-width:420px}
 .kr-pop-c .btn.danger{background:#b3473f;color:#fff;border:0;font-weight:700;padding:11px}
 .kr-pop-c .btn.danger:hover{background:#9e3d36}
+.pf-warn{background:#fdf4e3;border:1px solid #ecd9ad;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.5;color:#5b4520;margin:6px 0 10px}
+.pf-warn .ml{font-size:12.5px;color:#6b5530}
+.chk-row{display:flex!important;align-items:flex-start;gap:8px;font-size:13px;line-height:1.45;background:#f6f8fb;border-radius:10px;padding:8px 10px}
+.chk-row input{margin-top:3px;width:auto!important}

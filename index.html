@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/base.css?v=3">
 <link rel="stylesheet" href="css/knpl.css?v=16">
-<link rel="stylesheet" href="css/room.css?v=8">
+<link rel="stylesheet" href="css/room.css?v=9">
 </head>
 <body class="console">
 
@@ -334,6 +334,7 @@
       <label>Presenter<input name="presenter"></label>
       <label>Admin<input name="moderator" placeholder="optional"></label>
       <label>Duration (min)<input type="number" name="dur" value="60" min="15" step="15"></label>
+      <label class="full chk-row"><input type="checkbox" name="autoAdmit" checked> <span><b>Registered members join directly</b> – people in the directory with a confirmed mail ID enter without waiting. Anyone else still waits for <b>Admit</b>.</span></label>
       <label>Date*<input type="date" name="date" required></label>
       <label>Time*<input type="time" name="time" required value="20:30"></label>
       <input type="hidden" name="meet">
@@ -378,6 +379,7 @@
       <button type="button" class="btn" id="shClose">Close</button><span class="grow"></span>
       <button type="button" class="btn" id="shCopy">Copy text</button>
       <button type="button" class="btn" id="shGroup">Send to a group</button>
+      <button type="button" class="btn gold" id="shMail" title="E-mail this message to everyone selected who has a meeting mail ID">📧 Email selected</button>
       <button type="button" class="btn primary" id="shOne">Send one by one ›</button>
     </div>
   </form>
@@ -468,6 +470,6 @@
 <script src="js/docs.js?v=5"></script>
 <script async src="https://unpkg.com/@daily-co/daily-js"></script>
 <script src="js/room.js?v=6"></script>
-<script src="js/console.js?v=19"></script>
+<script src="js/console.js?v=20"></script>
 </body>
 </html>

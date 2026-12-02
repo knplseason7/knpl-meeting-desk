@@ -104,6 +104,7 @@
     editing = id ? mt(id) : null;
     const m = editing || { heading: S().settings.heading, type: 'Franchise Owners', date: today(), time: '20:30', dur: 60, presenter: ME && ME.role === 'Presenter' ? ME.name : S().settings.presenter, moderator: fixedMod() ? fixedMod().name : ME && ME.role === 'Moderator' ? ME.name : '', agenda: [{ t: 'Welcome & opening remarks' }] };
     ['heading', 'title', 'subheading', 'type', 'presenter', 'moderator', 'date', 'time', 'dur', 'meet'].forEach(k => mForm[k].value = m[k] ?? '');
+    mForm.autoAdmit.checked = m.autoAdmit !== false;
     $('agRows').innerHTML = ''; (m.agenda || []).forEach(agRow); if (!(m.agenda || []).length) agRow();
     if (fixedMod()) { mForm.moderator.value = fixedMod().name; } mForm.moderator.readOnly = !!fixedMod(); mForm.moderator.title = fixedMod() ? 'Fixed in Settings → Admin for all meetings' : '';
     $('mDlgTitle').textContent = id ? 'Edit meeting / change timing' : 'New meeting'; $('mDelete').classList.toggle('hidden', !id || pmode());
@@ -113,7 +114,7 @@
   $('mCancel').onclick = () => mDlg.close();
   mForm.onsubmit = async e => {
     e.preventDefault();
-    const o = {}; ['heading', 'title', 'subheading', 'type', 'presenter', 'moderator', 'date', 'time', 'meet'].forEach(k => o[k] = mForm[k].value.trim()); o.dur = +mForm.dur.value || 60;
+    const o = {}; ['heading', 'title', 'subheading', 'type', 'presenter', 'moderator', 'date', 'time', 'meet'].forEach(k => o[k] = mForm[k].value.trim()); o.dur = +mForm.dur.value || 60; o.autoAdmit = mForm.autoAdmit.checked;
     const old = editing ? editing.agenda || [] : [];
     o.agenda = [...$('agRows').querySelectorAll('.ag-row')].map((r, i) => {
       const t = r.querySelector('.ag-t').value.trim(); if (!t) return null;
@@ -258,7 +259,7 @@
     const meet = ['🎥 The meeting is held on the KNPL Meeting Desk – just open the link below.', '🎥 മീറ്റിംഗ് KNPL Meeting Desk-ലാണ് – താഴെയുള്ള ലിങ്ക് തുറന്നാൽ മതി.'].join('\n');
     const sign = ['', 'With Regards,', 'Team KNPL'];
     if (type === 'invite') return [...head, m.subheading || '', '', 'Dear {name}, you are invited to this KNPL meeting.', 'പ്രിയ {name}, ഈ KNPL മീറ്റിംഗിലേക്ക് താങ്കളെ സ്നേഹപൂർവ്വം ക്ഷണിക്കുന്നു.', '', when, meet, '',
-      'Open the link 10 minutes early, enter your mail ID (first time only) and tap Ask to join.', '10 മിനിറ്റ് മുൻപേ ലിങ്ക് തുറന്ന് മെയിൽ ഐഡി നൽകി (ആദ്യ തവണ മാത്രം) Ask to join അമർത്തുക.', 'When the admin lets you in, you are in the meeting on the same page.', 'അഡ്മിൻ അനുവദിക്കുമ്പോൾ അതേ പേജിൽ മീറ്റിംഗിൽ പ്രവേശിക്കും.', '✅ {link}', '',
+      'Open your link 10 minutes early and tap Ask to join – with your registered mail ID you go straight into the meeting.', '10 മിനിറ്റ് മുൻപേ ലിങ്ക് തുറന്ന് Ask to join അമർത്തുക – രജിസ്റ്റർ ചെയ്ത മെയിൽ ഐഡി ഉള്ളവർ നേരിട്ട് മീറ്റിംഗിൽ പ്രവേശിക്കും.', '✅ {link}', '',
       agendaTxt(m) ? '*Agenda / അജണ്ട*\n' + agendaTxt(m) : '', ...sign].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
     if (type === 'update') { const o = (m.timeHistory || []).slice(-1)[0];
       return [`*⏰ Timing update – ${m.title}*`, m.heading || '', '', 'Dear {name}, the KNPL meeting has been rescheduled.', 'പ്രിയ {name}, KNPL മീറ്റിംഗിന്റെ സമയം മാറ്റിയിരിക്കുന്നു.', '',
@@ -281,6 +282,7 @@
     sh = { m, type, sel: new Set(preset || (preselectInvitees || type !== 'invite' ? m.invitees || [] : m.invitees || [])), role: 'All', queue: [], qi: 0 };
     $('shFor').textContent = '· ' + m.title; $('shSearch').value = ''; $('shQueue').classList.add('hidden');
     document.querySelectorAll('#shType button').forEach(b => b.classList.toggle('hidden', m.id === 'directory' ? b.dataset.t !== 'profile' : false));
+    $('shMail').classList.toggle('hidden', m.id === 'directory');
     setShType(type); renderShPeople(); shDlg.showModal();
   }
   function setShType(t) { sh.type = t; document.querySelectorAll('#shType button').forEach(b => b.classList.toggle('active', b.dataset.t === t)); $('shText').value = template(sh.m, t); }
@@ -316,6 +318,22 @@
   function markSent(cid) { const m = sh.m; if (m.id === 'directory') { const c = contact(cid); if (c) c.askedMail = Date.now(); Store.save(); return; } m.sent = m.sent || {}; (m.sent[sh.type] = m.sent[sh.type] || {})[cid] = Date.now(); Store.save(); }
   $('shCopy').onclick = () => { navigator.clipboard.writeText(personalize($('shText').value, sh.m)); toast('Copied – paste it in the WhatsApp group.'); rememberInvitees(); };
   $('shGroup').onclick = () => { rememberInvitees(); window.open('https://wa.me/?text=' + encodeURIComponent(personalize($('shText').value, sh.m)), '_blank', 'noopener'); toast('Choose the KNPL group in WhatsApp.'); };
+  /* one click: e-mail the message to everyone selected (each gets their personal join link) */
+  $('shMail').onclick = async () => {
+    const m = sh.m; if (m.id === 'directory') return toast('People without a mail ID cannot get e-mail – use WhatsApp for this one.');
+    if (!sh.sel.size) return toast('Select the people first.');
+    const sel = [...sh.sel].map(contact).filter(Boolean), withMail = sel.filter(c => c.email && c.emailAck);
+    if (!withMail.length) return toast('None of the selected people has a meeting mail ID yet – send them the mail-ID request first (People → Ask for mail IDs).', 6000);
+    if (!confirm(`E-mail this message to ${withMail.length} ${withMail.length > 1 ? 'people' : 'person'}${sel.length > withMail.length ? ` (${sel.length - withMail.length} without a mail ID will be skipped – use WhatsApp for them)` : ''}?`)) return;
+    rememberInvitees(); $('shMail').disabled = true; $('shMail').textContent = '📧 Sending…';
+    const subj = { invite: 'KNPL meeting invitation', update: 'KNPL meeting – timing update', remind: 'KNPL meeting – starting soon', checkin: 'KNPL meeting – join now', guide: 'KNPL meeting – Malayalam guide' }[sh.type] || 'KNPL meeting';
+    try {
+      const o = await Store.call('mailInvite', { meetingId: m.id, ids: withMail.map(c => c.id), subject: `${subj}: ${m.title} – ${fmtD(m.date)}, ${fmtT(m.time)}`, text: $('shText').value, base: joinUrl(m) });
+      o.sent.forEach(markSent); renderShPeople();
+      toast(`📧 Sent to ${o.sent.length}.${o.noMail.length ? ` ${o.noMail.length} had no mail ID.` : ''}${o.over.length ? ` ${o.over.length} not sent (daily mail limit reached – try tomorrow or use WhatsApp).` : ''} ${o.left} e-mails left today.`, 8000);
+    } catch (e) { toast(e.message, 6000); }
+    $('shMail').disabled = false; $('shMail').textContent = '📧 Email selected';
+  };
   $('shOne').onclick = () => {
     if (!sh.sel.size) return toast('Select at least one person.');
     rememberInvitees(); sh.queue = [...sh.sel].map(contact).filter(Boolean); sh.qi = 0; renderQueue();
@@ -383,7 +401,7 @@
   function liveBase(m) {
     const p = livePoll(m);
     return { title: m.title, heading: m.heading || '', subheading: m.subheading || '', type: m.type, date: fmtD(m.date), time: fmtT(m.time), meet: m.meet || '', agenda: (m.agenda || []).map(a => a.t), current: m.current,
-      poll: p ? { id: p.id, q: p.q, options: p.options, state: p.state, showResults: !!p.showResults } : null, by: myId, moderator: modInfo(m), micLock: !!m.micLock };
+      poll: p ? { id: p.id, q: p.q, options: p.options, state: p.state, showResults: !!p.showResults } : null, by: myId, moderator: modInfo(m), micLock: !!m.micLock, autoAdmit: m.autoAdmit !== false };
   }
   let liveT, livePatch = {};
   function pushLive(extra) {

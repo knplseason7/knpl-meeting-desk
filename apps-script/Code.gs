@@ -42,10 +42,10 @@ function setup() {
 function doGet() { return ContentService.createTextOutput('KNPL Meeting Desk backend is running.'); }
 
 /* presenters sign in with a code and may only use these */
-const CODE_OK = ['questions', 'qUpdate', 'chatLog', 'summary', 'roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'ping', 'load', 'save', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'ask', 'mom', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide', 'codeMe', 'presenterSet'];
+const CODE_OK = ['mailInvite', 'questions', 'qUpdate', 'chatLog', 'summary', 'roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'ping', 'load', 'save', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'ask', 'mom', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide', 'codeMe', 'presenterSet'];
 /* the presenter the moderator picks gets a one-meeting pass (no code needed) */
 const PT_OK = ['questions', 'qUpdate', 'roomPresenter', 'approve', 'ping', 'load', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'upload', 'ask', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'ptMe'];
-const PRESENTER = ['questions', 'qUpdate', 'chatLog', 'summary', 'roomPresenter', 'roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'codes', 'codeSave', 'codeMe', 'presenterSet', 'saveMeeting', 'ptMe', 'ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
+const PRESENTER = ['mailInvite', 'questions', 'qUpdate', 'chatLog', 'summary', 'roomPresenter', 'roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'codes', 'codeSave', 'codeMe', 'presenterSet', 'saveMeeting', 'ptMe', 'ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
   'logAdd', 'syncPhotos', 'contacts', 'contactsSave', 'contactDelete', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide'];
 function doPost(e) {
   let req = {};
@@ -73,6 +73,7 @@ function doPost(e) {
       qUpdate: () => qUpdate(req),
       chatLog: () => { (req.lines || []).slice(0, 200).forEach(l => appendTo('Transcript', [req.meetingId, new Date(l.at || Date.now()), String(l.name || '').slice(0, 80), 'chat', String(l.text || '').slice(0, 500), ''])); return {}; },
       askQ: () => askQ(req),
+      mailInvite: () => mailInvite(req),
       roomEject: () => roomEject(req),
       dailyKeySet: () => dailyKeySet(req),
       codes: () => ({ list: codeList() }),
@@ -410,12 +411,46 @@ function checkin(req) {
     const sh = headed('Checkins'); const data = rows('Checkins');
     for (let i = 0; i < data.length; i++) if (data[i][0] === req.meetingId && (String(data[i][1]) === c.id || data[i][6] === req.deviceId)) {
       status = data[i][8] || 'waiting'; if (req.again && (status === 'removed' || status === 'denied')) status = 'waiting';
+      if (status === 'waiting' && autoAdmit(req.meetingId, c)) status = 'approved';
       sh.getRange(i + 2, 2, 1, 9).setValues([[c.id, c.name, c.role, c.team || '', c.whatsapp, String(req.deviceId || ''), data[i][7] || new Date(), status, c.email]]); return;
     }
-    sh.appendRow([req.meetingId, c.id, c.name, c.role, c.team || '', c.whatsapp, String(req.deviceId || '').slice(0, 60), new Date(), 'waiting', c.email, '']);
+    status = autoAdmit(req.meetingId, c) ? 'approved' : 'waiting';
+    sh.appendRow([req.meetingId, c.id, c.name, c.role, c.team || '', c.whatsapp, String(req.deviceId || '').slice(0, 60), new Date(), status, c.email, '']);
   });
   cput('st_' + req.meetingId + '_' + req.deviceId, status); bustCk(req.meetingId);
   return { contact: pub(c), status };
+}
+/* people already in the KNPL directory with a confirmed mail ID go straight in (no waiting) – the admin can switch this off per meeting */
+function autoAdmit(mid, c) {
+  if (!c || !c.email || !c.emailAck || c.source === 'Self check-in') return false;
+  const st = getLive(mid); if (st && st.autoAdmit != null) return !!st.autoAdmit;
+  let a = cget('aa_' + mid); if (a == null) { const m = ((loadData() || {}).meetings || []).find(x => x.id === mid); a = !m || m.autoAdmit !== false; cput('aa_' + mid, a, 120); }
+  return !!a;
+}
+/* one click: the invitation goes by e-mail to everyone selected who has a meeting mail ID (each with their personal link) */
+function mailInvite(req) {
+  const ids = (req.ids || []).map(String), all = listContacts(), by = {}; all.forEach(c => by[c.id] = c);
+  let left = 100; try { left = MailApp.getRemainingDailyQuota(); } catch (e) {}
+  const sent = [], noMail = [], over = [];
+  const html = (t, link) => {
+    const e = String(t).replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]))
+      .replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/~([^~\n]+)~/g, '<s>$1</s>').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>').replace(/\n/g, '<br>');
+    return `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;border:1px solid #e5dcc5;border-radius:14px;overflow:hidden">
+      <div style="background:#1d2f4a;color:#fff;padding:16px 20px;font-size:18px;font-weight:bold">🏏 KNPL Meeting Desk</div>
+      <div style="padding:18px 20px;font-size:15px;line-height:1.6;color:#1f2a37">${e}</div>
+      <div style="padding:0 20px 22px"><a href="${link}" style="display:inline-block;background:#c9a227;color:#1d2f4a;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:24px">▶ Join the meeting</a>
+      <p style="font-size:12px;color:#64748b">Join only with this mail ID – it is your registered KNPL meeting ID. · രജിസ്റ്റർ ചെയ്ത ഈ മെയിൽ ഐഡി ഉപയോഗിച്ച് മാത്രം ചേരുക.</p></div></div>`;
+  };
+  ids.forEach(id => {
+    const c = by[id]; if (!c) return;
+    if (!c.email || !c.emailAck) { noMail.push(c.name); return; }
+    if (sent.length >= left) { over.push(c.name); return; }
+    const first = String(c.name || '').trim().split(/\s+/)[0] || 'member', link = String(req.base || '') + '&c=' + encodeURIComponent(c.id);
+    const text = String(req.text || '').replace(/\{name\}/g, first).replace(/\{link\}/g, link);
+    try { MailApp.sendEmail({ to: c.email, subject: String(req.subject || 'KNPL meeting').slice(0, 200), body: text, htmlBody: html(text, link), name: 'KNPL Meetings' }); sent.push(c.id); }
+    catch (e) { over.push(c.name); }
+  });
+  return { sent, noMail, over, left: Math.max(0, left - sent.length) };
 }
 /* attendance: marked automatically when a member enters the meeting room */
 function joined(req) {
