@@ -17,6 +17,8 @@
   const busy = (b, on, txt) => { b.disabled = on; if (on && txt) { b._t = b._t || b.textContent; b.textContent = txt; } else if (!on && b._t) b.textContent = b._t; };
   const avatar = c => c.photo ? `<img class="sd-av" src="${esc(c.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=sd-av>${esc((c.name || '?')[0])}</span>'">` : `<span class="sd-av">${esc((c.name || '?')[0])}</span>`;
 
+  /* wake the backend up while the member is typing (removes the slow first start) */
+  if (BACKEND) try { fetch(BACKEND, { mode: 'no-cors', cache: 'no-store' }).catch(() => {}); } catch (e) {}
   /* ---------- 1. log in ---------- */
   $('pfL4').oninput = () => { $('pfL4').value = $('pfL4').value.replace(/\D/g, '').slice(0, 4); if ($('pfL4').value.length === 4) $('pfGo').focus(); };
   $('pfL4').onkeydown = e => { if (e.key === 'Enter') $('pfGo').click(); };
@@ -26,15 +28,15 @@
     busy($('pfGo'), true, 'Checking…');
     try {
       const o = await api('pfLogin', { last4: l4 });
-      if (!o.list.length) { $('pfLErr').innerHTML = 'Not found. Please contact your team owner.<br><span class="ml">കണ്ടെത്തിയില്ല – ടീം ഉടമയെ ബന്ധപ്പെടുക.</span>'; }
-      else if (o.list.length === 1) await pick(o.list[0].id);
+      if (o.s) { S = o.s; sessionStorage.setItem('knpl.pf.s', S); render(o.me); }
+      else if (!o.list.length) { $('pfLErr').innerHTML = 'Not found. Please contact your team owner.<br><span class="ml">കണ്ടെത്തിയില്ല – ടീം ഉടമയെ ബന്ധപ്പെടുക.</span>'; }
       else { $('pfPick').innerHTML = '<p class="sd-sub">Who are you? · നിങ്ങൾ ആരാണ്?</p>' + o.list.map(c => `<button data-id="${esc(c.id)}">${avatar(c)}<span><b>${esc(c.name)}</b><small>${esc([c.role, c.team].filter(Boolean).join(' · '))}</small></span></button>`).join(''); $('pfPick').classList.remove('hidden'); }
     } catch (e) { $('pfLErr').textContent = e.message; }
     busy($('pfGo'), false, 'Checking…');
   };
-  $('pfPick').onclick = e => { const b = e.target.closest('[data-id]'); if (b) pick(b.dataset.id); };
+  $('pfPick').onclick = async e => { const b = e.target.closest('[data-id]'); if (!b) return; b.disabled = true; b.style.opacity = .6; try { await pick(b.dataset.id); } catch (er) { $('pfLErr').textContent = er.message; } b.disabled = false; b.style.opacity = ''; };
   async function pick(id) {
-    const o = await api('pfLogin', { last4: $('pfL4').value, id }); S = o.s; sessionStorage.setItem('knpl.pf.s', S); await load();
+    const o = await api('pfLogin', { last4: $('pfL4').value, id }); S = o.s; sessionStorage.setItem('knpl.pf.s', S); render(o.me);
   }
   async function load() { try { const o = await api('pfMe'); render(o.me); } catch (e) { S = ''; sessionStorage.removeItem('knpl.pf.s'); show(false); if (e.message) $('pfLErr').textContent = e.message; } }
   function show(inside) { $('pfLogin').classList.toggle('hidden', inside); ['pfCard', 'pfMailBox'].forEach(id => $(id).classList.toggle('hidden', !inside)); if (!inside) ['pfTeamBox', 'pfAddBox'].forEach(id => $(id).classList.add('hidden')); }

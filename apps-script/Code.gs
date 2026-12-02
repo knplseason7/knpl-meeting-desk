@@ -237,7 +237,7 @@ function toContact(r) {
 }
 function listContacts() {
   const c = cache().get('contacts_v2'); if (c) return JSON.parse(c);
-  const l = rows('Contacts').filter(r => r[0]).map(toContact); const t = JSON.stringify(l); if (t.length < 95000) cache().put('contacts_v2', t, 300); return l;
+  const l = rows('Contacts').filter(r => r[0]).map(toContact); const t = JSON.stringify(l); if (t.length < 95000) cache().put('contacts_v2', t, 600); return l;
 }
 function bustContacts() { cache().remove('contacts_v2'); }
 function saveContacts(list) {
@@ -364,18 +364,19 @@ function pfLogin(req) {
   const l4 = digits(req.last4); if (l4.length !== 4) throw new Error('Enter the last 4 digits of your registered WhatsApp number.');
   const rk = 'pfl_' + l4; const n = Number(cache().get(rk) || 0); if (n > 30) throw new Error('Too many tries – please wait a few minutes.'); cache().put(rk, String(n + 1), 600);
   const list = listContacts().filter(c => last10(c.whatsapp).slice(-4) === l4 && mayMail(c));
-  if (req.id) {
-    const c = list.find(x => x.id === String(req.id)); if (!c) throw new Error('Not found – check the last 4 digits.');
-    const s = Utilities.getUuid().replace(/-/g, ''); cput('pfs_' + s, c.id, 10800); return { s };
-  }
+  // one round trip: a single match (or the chosen person) gets the session and the profile straight away
+  const pick = req.id ? list.find(x => x.id === String(req.id)) : (list.length === 1 ? list[0] : null);
+  if (req.id && !pick) throw new Error('Not found – check the last 4 digits.');
+  if (pick) { const s = Utilities.getUuid().replace(/-/g, ''); cput('pfs_' + s, pick.id, 10800); return { s, me: meOf(pick) }; }
   if (!list.length) return { list: [] };
   return { list: list.map(c => ({ id: c.id, name: c.name, role: c.role, team: c.team || '', photo: thumbOf(c), num: '••••••' + l4 })) };
 }
 function pfWho(req) { const id = cget('pfs_' + req.s); const c = id && findContact(id, null); if (!c) throw new Error('Your session has ended – please enter the last 4 digits again.'); return c; }
-function pfMe(req) {
-  const c = pfWho(req), me = pub(c); me.email = c.email || ''; me.owner = isOwner(c);
+function pfMe(req) { return { me: meOf(pfWho(req)) }; }
+function meOf(c) {
+  const me = pub(c); me.email = c.email || ''; me.owner = isOwner(c);
   if (me.owner) me.teamList = listContacts().filter(x => x.id !== c.id && sameTeam(x.team, c.team) && mayMail(x)).map(x => ({ id: x.id, name: x.name, role: x.role, photo: thumbOf(x), mail: !!(x.email && x.emailAck), mine: x.role === 'Team Meeting Attendee', notes: x.notes || '' }));
-  return { me };
+  return me;
 }
 function pfMail(req) {
   const c = pfWho(req); if (!mayMail(c)) throw new Error('Meeting mail IDs are only for franchise owners, committee members, drafted players and approved team meeting attendees.');
