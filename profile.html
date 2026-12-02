@@ -5,90 +5,82 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="img/favicon.png">
 <link rel="apple-touch-icon" href="img/knpl-logo-512.png">
-<meta name="theme-color" content="#0b1f3a">
+<meta name="theme-color" content="#2a6a37">
 <title>My KNPL meeting profile</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/base.css?v=3">
-<link rel="stylesheet" href="css/knpl.css?v=16">
-<link rel="stylesheet" href="css/room.css?v=10">
+<link rel="stylesheet" href="css/sadya.css?v=2">
 </head>
-<body class="join profile">
-<header class="j-head">
-  <img class="knpl-mark logo" src="img/knpl-logo-128.png" alt="KNPL">
-  <div class="j-ht"><div class="j-brand">Kerala Namboodiris Premier League</div><div class="j-title">My KNPL meeting profile</div><div class="j-when">എന്റെ KNPL മീറ്റിംഗ് പ്രൊഫൈൽ</div></div>
+<body class="sadya">
+<header class="sd-head">
+  <svg class="sd-leaf" viewBox="0 0 600 220" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="lf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f8a4c"/><stop offset="1" stop-color="#2a6a37"/></linearGradient></defs>
+    <path d="M0 0H600V150C470 215 130 215 0 150Z" fill="url(#lf)"/>
+    <path d="M0 150C130 215 470 215 600 150" stroke="#9bc98f" stroke-width="3" fill="none" opacity=".55"/>
+    <g stroke="#8cc27f" stroke-width="1.4" opacity=".35" fill="none">
+      <path d="M40 0C70 60 80 120 70 176"/><path d="M110 0C135 70 140 130 132 190"/><path d="M180 0C200 70 205 140 198 200"/><path d="M250 0C265 70 268 140 264 206"/><path d="M320 0C330 70 332 140 330 208"/><path d="M390 0C398 70 398 140 396 206"/><path d="M460 0C462 70 460 140 462 198"/><path d="M530 0C528 70 524 130 528 186"/>
+    </g>
+  </svg>
+  <div class="sd-brand"><img src="img/knpl-logo-128.png" alt="KNPL"><div><b>KNPL Meetings</b><small>മീറ്റിംഗ് മെയിൽ ഐഡി</small></div></div>
 </header>
-<main class="j-main pf-main">
-  <!-- 1. login: last 4 digits -->
-  <section class="card j-card pf-login" id="pfLogin">
-    <div class="pf-hi">🙏</div>
-    <h2>Register your KNPL meeting mail ID</h2>
-    <p class="ml pf-sub">നിങ്ങളുടെ KNPL മീറ്റിംഗ് മെയിൽ ഐഡി രജിസ്റ്റർ ചെയ്യുക</p>
-    <ul class="pf-points">
-      <li>For <b>franchise owners, committee members, drafted players</b> and approved <b>team meeting attendees</b>.<br><span class="ml">ടീം ഉടമകൾ, കമ്മിറ്റി അംഗങ്ങൾ, ഡ്രാഫ്റ്റ് ചെയ്ത കളിക്കാർ, അംഗീകരിച്ച ടീം പ്രതിനിധികൾ എന്നിവർക്ക് മാത്രം.</span></li>
-      <li>Takes less than a minute. · ഒരു മിനിറ്റ് പോലും വേണ്ട.</li>
-    </ul>
-    <label class="pf-l4">Last 4 digits of your registered WhatsApp number<br><span class="ml">രജിസ്റ്റർ ചെയ്ത വാട്ട്സ്ആപ്പ് നമ്പറിന്റെ അവസാന 4 അക്കം</span>
-      <input id="pfL4" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="• • • •"></label>
-    <button class="btn gold big-btn" id="pfGo">Continue ›</button>
-    <div id="pfPick" class="pf-pick hidden"></div>
-    <p class="err small" id="pfLErr"></p>
+
+<main class="sd-main">
+  <!-- 1. log in -->
+  <section class="sd-card" id="pfLogin">
+    <div class="sd-ic">🍃</div>
+    <h1>Meeting Mail ID</h1>
+    <p class="sd-sub">Last 4 digits of your WhatsApp number<br><span class="ml">വാട്ട്സ്ആപ്പ് നമ്പറിന്റെ അവസാന 4 അക്കം</span></p>
+    <input id="pfL4" class="sd-pin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="• • • •" aria-label="Last 4 digits">
+    <button class="sd-btn" id="pfGo">Continue</button>
+    <div id="pfPick" class="sd-pick hidden"></div>
+    <p class="sd-err" id="pfLErr"></p>
+    <p class="sd-foot">For owners, committee members &amp; drafted players</p>
   </section>
 
-  <!-- 2. my profile -->
-  <section class="card j-card pf-card hidden" id="pfCard">
-    <div class="pf-photo" id="pfPhoto"><span class="pf-ini" id="pfIni">🙂</span></div>
-    <h2 id="pfName"></h2>
-    <div class="pf-meta" id="pfMeta"></div>
+  <!-- 2. me -->
+  <section class="sd-card hidden" id="pfCard">
+    <div class="sd-me"><div class="sd-ph" id="pfPhoto"></div><div><h2 id="pfName"></h2><div class="sd-meta" id="pfMeta"></div></div></div>
   </section>
 
-  <section class="card j-card hidden" id="pfMailBox">
-    <h3>📧 My meeting mail ID · എന്റെ മീറ്റിംഗ് മെയിൽ ഐഡി</h3>
-    <div class="pf-done hidden" id="pfDone"><span>✅</span><div><b id="pfDoneMail"></b><small>Registered – you are ready for KNPL meetings. · രജിസ്റ്റർ ചെയ്തു.</small></div><button class="btn sm ghost" id="pfChange">Change</button></div>
+  <section class="sd-card hidden" id="pfMailBox">
+    <div class="sd-done hidden" id="pfDone"><span class="sd-tick">✓</span><div><small>Your meeting mail ID</small><b id="pfDoneMail"></b></div><button class="sd-link" id="pfChange">Change</button></div>
     <div id="pfForm">
-      <ol class="pf-rules">
-        <li><b>You can join KNPL meetings only with this mail ID.</b><br><span class="ml">ഈ മെയിൽ ഐഡി ഉപയോഗിച്ച് മാത്രമേ KNPL മീറ്റിംഗുകളിൽ ചേരാൻ കഴിയൂ.</span></li>
-        <li>Meeting invitations (with your personal link) come to this mail ID.<br><span class="ml">മീറ്റിംഗ് ക്ഷണം (നിങ്ങളുടെ ലിങ്കോടെ) ഈ മെയിലിൽ ലഭിക്കും.</span></li>
-        <li>With it you go straight into the meeting – no waiting.<br><span class="ml">ഇതുപയോഗിച്ച് കാത്തുനിൽക്കാതെ നേരിട്ട് മീറ്റിംഗിൽ പ്രവേശിക്കാം.</span></li>
-        <li>Use a mail ID you check daily – Gmail is best.<br><span class="ml">ദിവസവും നോക്കുന്ന മെയിൽ ഐഡി നൽകുക – Gmail ഉത്തമം.</span></li>
-      </ol>
-      <label>Mail ID · മെയിൽ ഐഡി<input id="pfEmail" type="email" inputmode="email" autocomplete="email" placeholder="yourname@gmail.com"></label>
-      <label class="pf-ack"><input type="checkbox" id="pfAck"><span>I will attend all KNPL meetings, present and future, with this mail ID.<br><span class="ml">എല്ലാ KNPL മീറ്റിംഗുകളിലും ഈ മെയിൽ ഐഡി ഉപയോഗിച്ച് പങ്കെടുക്കും.</span></span></label>
-      <button class="btn gold big-btn" id="pfSave">✅ Save my mail ID</button>
-      <p class="err small" id="pfErr"></p>
+      <label class="sd-lbl" for="pfEmail">Mail ID · മെയിൽ ഐഡി</label>
+      <input id="pfEmail" class="sd-in" type="email" inputmode="email" autocomplete="email" placeholder="name@gmail.com">
+      <p class="sd-note">⚠️ Only this mail ID can join KNPL meetings.<br><span class="ml">ഈ മെയിൽ ഐഡിയിലൂടെ മാത്രമേ മീറ്റിംഗിൽ ചേരാനാകൂ.</span></p>
+      <label class="sd-chk"><input type="checkbox" id="pfAck"><span>I agree · സമ്മതം</span></label>
+      <button class="sd-btn" id="pfSave">Save</button>
+      <p class="sd-err" id="pfErr"></p>
     </div>
   </section>
 
-  <!-- 3. franchise owners only -->
-  <section class="card j-card hidden" id="pfTeamBox">
-    <h3>👥 My team for KNPL meetings · എന്റെ ടീം</h3>
-    <div id="pfTeam" class="pf-team"></div>
-    <button class="btn big-btn" id="pfShare">📲 Share this link with my drafted players</button>
+  <!-- 3. franchise owners -->
+  <section class="sd-card hidden" id="pfTeamBox">
+    <div class="sd-row"><h3>My team · എന്റെ ടീം</h3><span class="sd-count" id="pfCount"></span></div>
+    <div id="pfTeam" class="sd-team"></div>
+    <button class="sd-btn ghost" id="pfShare">📲 Share link with drafted players</button>
   </section>
 
-  <section class="card j-card hidden" id="pfAddBox">
-    <h3>➕ Add a Team Meeting Attendee · ടീം പ്രതിനിധിയെ ചേർക്കുക</h3>
-    <ul class="pf-points small">
-      <li>Must belong to the <b>KNPL allowed community</b> (Namboodiri, or a KNPL Legacy Member). · KNPL അംഗീകൃത സമുദായത്തിൽ നിന്നായിരിക്കണം.</li>
-      <li>Can be anyone <b>outside the KNPL-7 auction pool</b>. From the auction pool, only a <b>Rising Star Core</b> player. · ഓക്ഷൻ പൂളിൽ നിന്നെങ്കിൽ Rising Star Core മാത്രം.</li>
-      <li>Approved automatically when these rules are met; he can then register his mail ID with this same link. · നിബന്ധനകൾ പാലിച്ചാൽ ഉടൻ അംഗീകരിക്കും.</li>
-    </ul>
-    <div class="pf-grid">
-      <label>Full name · പേര്<input id="aName" autocomplete="off" placeholder="Name"></label>
-      <label>Illam / house name · ഇല്ലപ്പേര്<input id="aIllam" autocomplete="off" placeholder="Illaperu"></label>
-      <label>Belongs to community · സമുദായം<select id="aComm"><option value="">– Select –</option></select></label>
-      <label>WhatsApp number · വാട്ട്സ്ആപ്പ്<input id="aPhone" inputmode="tel" placeholder="10-digit number"></label>
-      <label class="full">Role in the team · ടീമിലെ ചുമതല<select id="aRole"><option>Team Manager</option><option>Team Coordinator</option><option>Team Support</option><option>Family member of owner</option><option>Other</option></select></label>
+  <details class="sd-card sd-add hidden" id="pfAddBox">
+    <summary><span>➕ Add team meeting attendee</span><span class="sd-chev">▾</span></summary>
+    <div class="sd-chips"><span>Namboodiri / KNPL Legacy</span><span>Outside auction pool</span><span>or Rising Star Core</span></div>
+    <div class="sd-grid">
+      <input id="aName" class="sd-in" autocomplete="off" placeholder="Full name">
+      <input id="aIllam" class="sd-in" autocomplete="off" placeholder="Illaperu (house name)">
+      <select id="aComm" class="sd-in"><option value="">Community</option></select>
+      <input id="aPhone" class="sd-in" inputmode="tel" placeholder="WhatsApp number">
+      <select id="aRole" class="sd-in"><option>Team Manager</option><option>Team Coordinator</option><option>Team Support</option><option>Family member of owner</option><option>Other</option></select>
     </div>
-    <label class="pf-ack"><input type="checkbox" id="aAck"><span>I confirm the details are correct and he belongs to the KNPL allowed community.<br><span class="ml">വിവരങ്ങൾ ശരിയാണെന്നും അദ്ദേഹം KNPL അംഗീകൃത സമുദായത്തിൽ പെട്ടയാളാണെന്നും ഉറപ്പുനൽകുന്നു.</span></span></label>
-    <button class="btn primary big-btn" id="aSave">➕ Add attendee</button>
-    <p class="err small" id="aErr"></p>
-  </section>
-  <p class="love">Team KNPL · ടീം സമം, കളി കേമം</p>
+    <label class="sd-chk"><input type="checkbox" id="aAck"><span>Details are correct · വിവരങ്ങൾ ശരിയാണ്</span></label>
+    <button class="sd-btn" id="aSave">Add attendee</button>
+    <p class="sd-err" id="aErr"></p>
+  </details>
+  <p class="sd-love">ടീം സമം, കളി കേമം</p>
 </main>
 <div id="toast" class="toast"></div>
 <script src="js/config.js?v=4"></script>
-<script src="js/profile.js?v=4"></script>
+<script src="js/profile.js?v=5"></script>
 </body>
 </html>
