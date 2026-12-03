@@ -555,10 +555,10 @@ function callAttendance(req) {
     parts.forEach(x => {
       const k = String(x.user_id || x.user_name || x.participant_id); const end = (x.join_time + (x.duration || 0)) * 1000;
       const o = per[k] || (per[k] = { id: String(x.user_id || ''), name: String(x.user_name || '').replace(/\s*\((Admin|Presenter)\)$/, ''), first: 9e15, last: 0, secs: 0, visits: 0 });
-      o.first = Math.min(o.first, x.join_time * 1000); o.last = Math.max(o.last, end); o.secs += (x.duration || 0); o.visits++;
+      o.first = Math.min(o.first, x.join_time * 1000); o.last = Math.max(o.last, end); o.secs += (x.duration || 0); o.visits++; (o.v = o.v || []).push([x.join_time, x.duration || 0]);
     });
   });
-  const list = Object.values(per).map(o => ({ id: o.id, name: o.name, first: o.first, last: o.last, mins: Math.round(o.secs / 60), visits: o.visits }));
+  const list = Object.values(per).map(o => Object.assign({ id: o.id, name: o.name, first: o.first, last: o.last, mins: Math.round(o.secs / 60), visits: o.visits }, req.raw ? { v: o.v } : {}));
   const byId = {}; list.forEach(o => { if (o.id) byId[o.id] = o; });
   let added = 0, fixed = 0;
   locked(() => {
