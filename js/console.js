@@ -456,9 +456,11 @@
   setInterval(() => { if (!chatQ.length || !cur || PT || !Store.conn.url) return; const lines = chatQ.splice(0); Store.call('chatLog', { meetingId: cur, lines }).catch(() => { chatQ = lines.concat(chatQ); }); }, 15000);
 
   /* ---------- ❓ questions typed by members: answered one by one after the presentation ---------- */
-  let questions = [], qsF = 'open', qsAns = {}, lastQsN = 0;
+  let questions = [], qsF = 'open', qsAns = {}, qsEdit = {}, lastQsN = 0;
   const REVERT = 'Good question – we will discuss this in the committee and revert.';
   function renderQs() {
+    const draft = {}, act = document.activeElement && /^qsOwn_/.test(document.activeElement.id) ? document.activeElement.id.slice(6) : '';
+    Object.keys(qsEdit).forEach(k => { const t = $('qsOwn_' + k); if (t) draft[k] = t.value; });
     const open = questions.filter(x => x.status === 'new'), n = open.length;
     ['qsN', 'qsNm'].forEach(id => { const e = $(id); if (e) { e.textContent = n || ''; e.classList.toggle('ping', n > lastQsN); } });
     if (n > lastQsN && lastQsN >= 0) { try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 740; g.gain.value = .04; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .12); } catch (e) {} }
@@ -467,12 +469,14 @@
     if (!list.length) { $('qsList').innerHTML = `<p class="muted small">${questions.length ? 'All questions are answered. 🎉' : 'Members type questions in the box under the meeting. They appear here with the name – answer them one by one after the presentation.'}</p>`; return; }
     const num = {}; questions.slice().sort((a, b) => a.at - b.at).forEach((x, i) => num[x.id] = i + 1);
     $('qsList').innerHTML = list.map(x => { const k = contact(x.contactId) || { name: x.name }, a = qsAns[x.id];
-      const ans = x.status === 'revert' ? `<div class="qs-ans nf">🔁 ${esc(x.answer || REVERT)}</div>` : a ? (a.busy ? '<div class="qs-ans"><span class="spin"></span> Checking the rules…</div>' : `<div class="qs-ans ${a.notFound ? 'nf' : ''}">${a.notFound ? '❓ <b>Not in the rules.</b> Suggested reply: ' + esc(REVERT) : esc(a.answer)}${a.why && !a.notFound ? `<div class="why"><b>Why:</b> ${esc(a.why)}</div>` : ''}${a.ml && !a.notFound ? `<details class="small"><summary>മലയാളം</summary><div class="ml">${esc(a.ml)}</div></details>` : ''}${a.refs && a.refs.length ? `<div class="src">Source: ${a.refs.map(esc).join(' · ')}</div>` : ''}</div>`)
+      const ans = qsEdit[x.id] ? `<div class="qs-own"><textarea id="qsOwn_${x.id}" rows="3" placeholder="Type your answer… (it is saved with the question and goes into the meeting summary)">${draft[x.id] != null ? esc(draft[x.id]) : esc(a && !a.busy && !a.notFound ? a.answer : x.status === 'answered' ? x.answer || '' : '')}</textarea><div class="qs-act"><button class="btn sm primary" data-qsave="${x.id}">💾 Save answer</button><button class="btn sm ghost" data-qcancel="${x.id}">Cancel</button></div></div>`
+        : x.status === 'revert' ? `<div class="qs-ans nf">🔁 ${esc(x.answer || REVERT)}</div>` : a && a.own ? `<div class="qs-ans own">✍️ ${esc(a.answer)}<div class="src">Answer given by the ${PT ? 'presenter' : 'admin'}</div></div>` : a ? (a.busy ? '<div class="qs-ans"><span class="spin"></span> Checking the rules…</div>' : `<div class="qs-ans ${a.notFound ? 'nf' : ''}">${a.notFound ? '❓ <b>Not in the rules.</b> Suggested reply: ' + esc(REVERT) : esc(a.answer)}${a.why && !a.notFound ? `<div class="why"><b>Why:</b> ${esc(a.why)}</div>` : ''}${a.ml && !a.notFound ? `<details class="small"><summary>മലയാളം</summary><div class="ml">${esc(a.ml)}</div></details>` : ''}${a.refs && a.refs.length ? `<div class="src">Source: ${a.refs.map(esc).join(' · ')}</div>` : ''}</div>`)
         : x.answer ? `<div class="qs-ans">${esc(x.answer)}</div>` : '';
       return `<div class="qs-item ${x.status}"><div class="qs-top"><span class="qs-n">${num[x.id]}</span>${av(k, 'sm')}<span class="grow"><b>${esc(x.name)}</b> <small>${esc(x.team || '')} · ${new Date(x.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</small></span><span class="qs-badge ${x.status}">${x.status === 'answered' ? '✅ Answered' : x.status === 'revert' ? '🔁 Will revert' : 'New'}</span></div>
         <div class="qs-text">${esc(x.text)}</div>${ans}
-        <div class="qs-act">${!a || a.busy ? `<button class="btn sm primary" data-qa="${x.id}">💡 Find answer</button>` : `<button class="btn sm primary" data-qshow="${x.id}">Show on screen</button>`}
-          ${x.status !== 'answered' ? `<button class="btn sm" data-qdone="${x.id}">✅ Answered</button>` : ''}${x.status !== 'revert' ? `<button class="btn sm" data-qrev="${x.id}">🔁 Discuss &amp; revert</button>` : ''}${x.status !== 'new' ? `<button class="btn sm ghost" data-qreopen="${x.id}">↩ Reopen</button>` : ''}</div></div>`; }).join('');
+        ${qsEdit[x.id] ? '' : `<div class="qs-act">${(a && !a.busy) || (x.status === 'answered' && x.answer) ? `<button class="btn sm primary" data-qshow="${x.id}">Show on screen</button>` : `<button class="btn sm primary" data-qa="${x.id}">💡 Find answer</button>`}<button class="btn sm" data-qown="${x.id}">✍️ ${(a && a.own) || (x.status === 'answered' && x.answer) ? 'Edit answer' : 'My answer'}</button>
+          ${x.status !== 'answered' ? `<button class="btn sm" data-qdone="${x.id}">✅ Answered</button>` : ''}${x.status !== 'revert' ? `<button class="btn sm" data-qrev="${x.id}">🔁 Discuss &amp; revert</button>` : ''}${x.status !== 'new' ? `<button class="btn sm ghost" data-qreopen="${x.id}">↩ Reopen</button>` : ''}</div>`}</div>`; }).join('');
+    const ed = Object.keys(qsEdit).find(k => qsEdit[k] === 'focus') || (qsEdit[act] ? act : ''); if (ed) { qsEdit[ed] = true; const t = $('qsOwn_' + ed); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }
   }
   async function findAnswer(id) {
     const x = questions.find(q => q.id === id); if (!x) return; qsAns[id] = { busy: true }; renderQs();
@@ -492,7 +496,11 @@
     if (b.dataset.qdone) qSet(b.dataset.qdone, 'answered');
     if (b.dataset.qrev) qSet(b.dataset.qrev, 'revert');
     if (b.dataset.qreopen) qSet(b.dataset.qreopen, 'new');
-    if (b.dataset.qshow) { const x = questions.find(q => q.id === b.dataset.qshow), a = qsAns[x.id], m = mt(cur);
+    if (b.dataset.qown) { qsEdit[b.dataset.qown] = 'focus'; renderQs(); }
+    if (b.dataset.qcancel) { delete qsEdit[b.dataset.qcancel]; renderQs(); }
+    if (b.dataset.qsave) { const id = b.dataset.qsave, t = $('qsOwn_' + id), v = (t && t.value || '').trim(); if (!v) { toast('Type the answer first.'); return; }
+      delete qsEdit[id]; qsAns[id] = { answer: v, own: true, why: '', ml: '', refs: [] }; qSet(id, 'answered'); toast('✅ Your answer is saved.'); }
+    if (b.dataset.qshow) { const x = questions.find(q => q.id === b.dataset.qshow), m = mt(cur), a = qsAns[x.id] || { answer: x.answer || '', own: true, why: '', ml: '', refs: [] };
       (m.qa = m.qa || []).push({ q: `${x.text} (asked by ${x.name})`, a: a.notFound ? REVERT : a.answer, why: a.notFound ? '' : a.why, ml: a.notFound ? 'ഈ വിഷയം കമ്മിറ്റിയിൽ ചർച്ച ചെയ്ത് മറുപടി നൽകും.' : a.ml, refs: a.notFound ? [] : a.refs, at: Date.now(), shown: true });
       Store.save(); sendScene('answer'); toast('On the screen now.'); }
   };
