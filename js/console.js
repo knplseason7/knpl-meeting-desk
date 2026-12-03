@@ -889,7 +889,7 @@
     $('attCount').textContent = a.present.length; $('attN').textContent = a.present.length || '';
     $('attSummary').innerHTML = (m.invitees || []).length ? `✅ ${a.present.length} present · ⏳ ${a.absent.length} of ${(m.invitees || []).length} invited not yet here` : 'No invite list – use 📲 Share to choose invitees, so absentees can be tracked.';
     a.present.sort((x, y) => (y.isMod ? 1 : 0) - (x.isMod ? 1 : 0));
-    $('attList').innerHTML = a.present.length ? a.present.map(p => `<div class="att-p ${p.isMod ? 'is-mod' : ''}">${av(contact(p.contactId) || p, 'sm')}<span class="grow"><b>${esc(p.name)}</b>${p.isMod ? ' <span class="badge mod">🛡 Admin</span>' : ''}<small class="muted"> ${ICON[p.role] || ''} ${esc(p.role || '')}${p.team ? ' · ' + esc(p.team) : ''}${p.manual ? ' · marked' : ''}</small></span>
+    $('attList').innerHTML = a.present.length ? a.present.map(p => `<div class="att-p ${p.isMod ? 'is-mod' : ''}">${av(contact(p.contactId) || p, 'sm')}<span class="grow"><b>${esc(p.name)}</b>${p.isMod ? ' <span class="badge mod">🛡 Admin</span>' : ''}<small class="muted"> ${ICON[p.role] || ''} ${esc(p.role || '')}${p.team ? ' · ' + esc(p.team) : ''}${p.manual ? ' · marked' : ''}${p.mins != null ? ` · ⏱ ${p.mins} min${p.visits > 1 ? ` · rejoined ${p.visits - 1}×` : ''}` : ''}</small></span>
         ${p.dev && !p.isMod ? `<span class="att-act">${PT ? '' : curPresenter && curPresenter.contactId === p.contactId ? '<span class="badge present">🎤 Presenter</span>' : `<button class="btn sm" data-apres="${esc(p.dev)}" data-cid="${esc(p.contactId)}" data-n="${esc(p.name)}" title="Make presenter">🎤 Presenter</button>`}<button class="btn sm" data-afloor="${esc(p.dev)}" title="Invite to speak">🎤</button><button class="btn sm" data-amute="${esc(p.dev)}" data-cid="${esc(p.contactId)}" title="Mute">🔇</button></span>` : ''}</div>`).join('')
       + (a.absent.length ? `<details class="att-abs"><summary>Not yet here (${a.absent.length})</summary>${a.absent.map(c => `<div class="att-p muted"><span>${esc(c.name)} <small>${esc(c.role)}</small></span><button class="btn sm" data-remind="${c.id}" title="Send reminder">🔔</button></div>`).join('')}</details>` : '')
       : '<p class="muted small">No one has been let in yet.</p>';
@@ -907,6 +907,15 @@
     const list = S().contacts.filter(c => !q || `${c.name} ${c.team}`.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 200);
     $('attPick').innerHTML = list.map(c => `<label class="sh-p"><input type="checkbox" data-pc="${c.id}" ${pres.has(c.id) ? 'checked' : ''} ${remoteAtt.some(r => r.contactId === c.id) ? 'disabled' : ''}>${av(c, 'sm')}<span><b>${esc(c.name)}</b><small>${esc(c.role)}${c.team ? ' · ' + esc(c.team) : ''}</small></span></label>`).join('') || '<p class="muted small">Directory is empty – add people in People.</p>';
   }
+  /* attendance check against the call log – catches people who came in briefly, dropped out, or shared a phone */
+  async function verifyAtt(quiet) {
+    if (!cur || PT) return;
+    try { const o = await Store.call('attendance', { meetingId: cur }); if (o.checkins) remoteAtt = o.checkins; renderAtt();
+      if (!quiet) toast(`📞 Call log checked – ${o.list.length} people were in the call${o.added ? ` · ${o.added} added to attendance` : ''}${o.fixed ? ` · ${o.fixed} corrected` : ''}.`, 5000);
+      return o; }
+    catch (e) { if (!quiet) toast(e.message, 5000); }
+  }
+  $('attVerify').onclick = () => verifyAtt(false);
   $('attAdd').onclick = () => { $('attSearch').value = ''; renderAttPick(); attDlg.showModal(); };
   $('attSearch').oninput = renderAttPick;
   $('attPick').onchange = e => { const id = e.target.dataset.pc; if (!id) return; const m = mt(cur); m.present = m.present || []; if (e.target.checked) m.present.push(id); else m.present = m.present.filter(x => x !== id); Store.save(); renderAtt(); };
@@ -941,7 +950,7 @@
   }
   const momDlg = $('momDlg');
   function openMom() { const m = mt(cur); $('momText').value = m.mom || momText(m); $('momMsg').textContent = m.mom ? 'Saved minutes. Clear the box to rebuild from the notes.' : ''; momDlg.showModal(); }
-  $('lcFinish').onclick = () => { pulse().then(openMom); };
+  $('lcFinish').onclick = () => { verifyAtt(true).then(() => pulse()).then(openMom); };
   $('momClose').onclick = () => { mt(cur).mom = $('momText').value; Store.save(); momDlg.close(); };
   $('momAI').onclick = async () => {
     if (!$('momText').value.trim()) $('momText').value = momText(mt(cur));
@@ -961,6 +970,7 @@
   /* ================= MEETING SUMMARY (simple language, from the discussion) ================= */
   const sumDlg = $('sumDlg');
   async function makeSummary() {
+    await verifyAtt(true); // attendance from the call log before writing the summary
     const m = mt(cur); $('sumMsg').innerHTML = '<span class="spin"></span> Reading the discussion, answers and decisions… (about 20 seconds)';
     try { const o = await Store.call('summary', { meetingId: cur, facts: momText(m) }); m.summary = o.text; m.summarySig = qsSig(); Store.save(); $('sumText').value = o.text;
       $('sumMsg').textContent = `Done – made from ${o.lines || 0} spoken sentences plus the notes, answers, polls and quiz. Please check names and numbers.`; }

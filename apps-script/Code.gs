@@ -43,10 +43,10 @@ function setup() {
 function doGet() { return ContentService.createTextOutput('KNPL Meeting Desk backend is running.'); }
 
 /* presenters sign in with a code and may only use these */
-const CODE_OK = ['recStart', 'recChunk', 'recList', 'mailInvite', 'questions', 'qUpdate', 'chatLog', 'summary', 'roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'ping', 'load', 'save', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'ask', 'mom', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide', 'codeMe', 'presenterSet'];
+const CODE_OK = ['attendance', 'recStart', 'recChunk', 'recList', 'mailInvite', 'questions', 'qUpdate', 'chatLog', 'summary', 'roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'ping', 'load', 'save', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'ask', 'mom', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide', 'codeMe', 'presenterSet'];
 /* the presenter the moderator picks gets a one-meeting pass (no code needed) */
 const PT_OK = ['questions', 'qUpdate', 'roomPresenter', 'approve', 'ping', 'load', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'upload', 'ask', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'ptMe'];
-const PRESENTER = ['recStart', 'recChunk', 'recList', 'mailInvite', 'questions', 'qUpdate', 'chatLog', 'summary', 'roomPresenter', 'roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'codes', 'codeSave', 'codeMe', 'presenterSet', 'saveMeeting', 'ptMe', 'ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
+const PRESENTER = ['attendance', 'recStart', 'recChunk', 'recList', 'mailInvite', 'questions', 'qUpdate', 'chatLog', 'summary', 'roomPresenter', 'roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'codes', 'codeSave', 'codeMe', 'presenterSet', 'saveMeeting', 'ptMe', 'ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
   'logAdd', 'syncPhotos', 'contacts', 'contactsSave', 'contactDelete', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide'];
 function doPost(e) {
   let req = {};
@@ -77,6 +77,7 @@ function doPost(e) {
       mailInvite: () => mailInvite(req),
       recStart: () => recStart(req),
       recChunk: () => recChunk(req),
+      attendance: () => callAttendance(req),
       recList: () => ({ list: rows('Recordings').filter(r => r[0] === req.meetingId).map(r => ({ part: r[1], name: r[2], link: r[4], sizeMB: r[5], minutes: r[6] })) }),
       roomEject: () => roomEject(req),
       dailyKeySet: () => dailyKeySet(req),
@@ -489,7 +490,12 @@ function checkin(req) {
   let status = 'waiting';
   locked(() => {
     const sh = headed('Checkins'); const data = rows('Checkins');
-    for (let i = 0; i < data.length; i++) if (data[i][0] === req.meetingId && (String(data[i][1]) === c.id || data[i][6] === req.deviceId)) {
+    // a second person on the same phone/laptop: keep the first person's attendance row, just detach it from this device
+    for (let i = 0; i < data.length; i++) if (data[i][0] === req.meetingId && String(data[i][1]) !== c.id && req.deviceId && data[i][6] === req.deviceId) {
+      sh.getRange(i + 2, 7).setValue(String(req.deviceId).slice(0, 40) + '~' + data[i][1]); data[i][6] = '';
+      cache().removeAll(['rt_' + req.meetingId + '_' + req.deviceId, 'who_' + req.meetingId + '_' + req.deviceId, 'jn_' + req.meetingId + '_' + req.deviceId]);
+    }
+    for (let i = 0; i < data.length; i++) if (data[i][0] === req.meetingId && String(data[i][1]) === c.id) {
       status = data[i][8] || 'waiting'; if (req.again && (status === 'removed' || status === 'denied')) status = 'waiting';
       if (status === 'waiting' && autoAdmit(req.meetingId, c)) status = 'approved';
       sh.getRange(i + 2, 2, 1, 9).setValues([[c.id, c.name, c.role, c.team || '', c.whatsapp, String(req.deviceId || ''), data[i][7] || new Date(), status, c.email]]); return;
@@ -533,6 +539,39 @@ function mailInvite(req) {
   });
   return { sent, noMail, over, left: Math.max(0, left - sent.length) };
 }
+/* attendance from the meeting room's own call log (Daily): who really came in, for how long, how many times.
+   It also repairs the Checkins sheet – fills "joined" and adds anyone who was in the call but has no row
+   (e.g. two people who used the same phone one after another). */
+function callAttendance(req) {
+  const mid = req.meetingId; const p = PropertiesService.getScriptProperties();
+  const rt = p.getProperty('room_' + mid); if (!rt) return { list: [], sessions: [], added: 0, fixed: 0 };
+  const room = JSON.parse(rt);
+  const j = daily('get', 'meetings?room=' + encodeURIComponent(room.name) + '&limit=50');
+  const per = {}, sessions = [];
+  (j.data || []).forEach(s => {
+    let parts = s.participants;
+    if (!parts) { try { parts = (daily('get', 'meetings/' + s.id + '/participants?limit=300').data) || []; } catch (e) { parts = []; } }
+    sessions.push({ start: s.start_time * 1000, mins: Math.round((s.duration || 0) / 60), max: s.max_participants || 0, live: !!s.ongoing });
+    parts.forEach(x => {
+      const k = String(x.user_id || x.user_name || x.participant_id); const end = (x.join_time + (x.duration || 0)) * 1000;
+      const o = per[k] || (per[k] = { id: String(x.user_id || ''), name: String(x.user_name || '').replace(/\s*\((Admin|Presenter)\)$/, ''), first: 9e15, last: 0, secs: 0, visits: 0 });
+      o.first = Math.min(o.first, x.join_time * 1000); o.last = Math.max(o.last, end); o.secs += (x.duration || 0); o.visits++;
+    });
+  });
+  const list = Object.values(per).map(o => ({ id: o.id, name: o.name, first: o.first, last: o.last, mins: Math.round(o.secs / 60), visits: o.visits }));
+  const byId = {}; list.forEach(o => { if (o.id) byId[o.id] = o; });
+  let added = 0, fixed = 0;
+  locked(() => {
+    const sh = headed('Checkins'); const data = rows('Checkins'); const have = {};
+    data.forEach((r, i) => { if (r[0] !== mid) return; const o = byId[String(r[1])]; have[String(r[1])] = 1;
+      if (o && !r[10]) { sh.getRange(i + 2, 11).setValue(new Date(o.first)); fixed++; }
+      if (o && r[8] !== 'approved' && r[8] !== 'removed') { sh.getRange(i + 2, 9).setValue('approved'); fixed++; } });
+    list.forEach(o => { if (!o.id || have[o.id]) return; const c = findContact(o.id, null); if (!c) return;
+      sh.appendRow([mid, c.id, c.name, c.role, c.team || '', c.whatsapp, 'call-log', new Date(o.first), 'approved', c.email || '', new Date(o.first)]); have[o.id] = 1; added++; });
+  });
+  cput('att_' + mid, byId, 21600); bustCk(mid);
+  return { list, sessions, added, fixed, checkins: listCheckins(mid) };
+}
 /* attendance: marked automatically when a member enters the meeting room */
 function joined(req) {
   const k = 'jn_' + req.meetingId + '_' + req.deviceId; if (cache().get(k)) return {};
@@ -571,7 +610,8 @@ function listCheckins(id) {
   const l = listCheckinsRaw(id); cput('ck_' + id, l, 15); return l;
 }
 function listCheckinsRaw(id) {
-  return rows('Checkins').filter(r => r[0] === id).map(r => ({ contactId: String(r[1]), name: r[2], role: r[3], team: r[4], whatsapp: String(r[5]), dev: r[6], at: r[7] instanceof Date ? r[7].getTime() : r[7], status: r[8] || 'approved', email: r[9] || '', joined: r[10] instanceof Date ? r[10].getTime() : (r[10] || '') }));
+  const att = cget('att_' + id) || {};
+  return rows('Checkins').filter(r => r[0] === id).map(r => Object.assign({ contactId: String(r[1]), name: r[2], role: r[3], team: r[4], whatsapp: String(r[5]), dev: r[6], at: r[7] instanceof Date ? r[7].getTime() : r[7], status: r[8] || 'approved', email: r[9] || '', joined: r[10] instanceof Date ? r[10].getTime() : (r[10] || '') }, att[String(r[1])] ? { mins: att[String(r[1])].mins, visits: att[String(r[1])].visits, lastOut: att[String(r[1])].last } : {}));
 }
 
 /* ---------- polls ---------- */

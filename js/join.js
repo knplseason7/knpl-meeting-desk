@@ -104,7 +104,7 @@
       onHand: up => api('hand', up ? { up: true, q: '', name: me.name, role: me.role, team: me.team } : { up: false }).catch(() => {}),
       ask: text => api('askQ', { text }),
       translate: (text, from) => api('cc', { text, from, name: me.name }),
-      onSync: () => setTimeout(refresh, Math.floor(Math.random() * 2500)),
+      onSync: () => setTimeout(refresh, 300 + Math.floor(Math.random() * 6000)), // spread out: 40+ phones must not hit the backend in the same second
       onLeft: why => { exitRoom(); lastStatus = ''; if (why === 'left') setStatus('left'); refresh(); } });
     try { await KRoom.join(p); KRoom.setLock(!!(last && last.state && last.state.micLock)); api('joined').catch(() => {}); toast('✅ You are in the meeting · നിങ്ങൾ മീറ്റിംഗിലാണ്', 4000); }
     catch (e) { exitRoom(); setStatus('error', e.message); }

@@ -130,11 +130,11 @@ const KRec = (() => {
   async function next() {
     part++; introData = Object.assign({ people: [], agenda: [] }, (o.intro && o.intro()) || {}); introAt = Date.now(); audioDrawn = 0; tick();
     const stream = new MediaStream([...cvStream.getVideoTracks(), ...dest.stream.getAudioTracks()]);
-    const mime = pick(['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']);
+    const mime = pick(['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm']); // VP8 is much lighter on the laptop that is also sharing the screen
     const s = await o.api('recStart', { meetingId: o.meetingId, title: o.title, part, mime: 'video/webm' });
     up = { id: s.upId, name: s.name, off: 0, pending: new Blob([]), sending: false, final: false, t0: Date.now(), done: null, all: [] };
     const u = up;
-    rec = new MediaRecorder(stream, { mimeType: mime || undefined, audioBitsPerSecond: o.mode === 'audio' ? 32000 : 40000, videoBitsPerSecond: o.mode === 'audio' ? 60000 : 250000 });
+    rec = new MediaRecorder(stream, { mimeType: mime || undefined, audioBitsPerSecond: o.mode === 'audio' ? 32000 : 40000, videoBitsPerSecond: o.mode === 'audio' ? 60000 : 300000 });
     rec.ondataavailable = e => { if (e.data && e.data.size) { u.pending = new Blob([u.pending, e.data]); u.all.push(e.data); pump(u); } };
     rec.onstop = () => { u.final = true; pump(u); };
     rec.start(4000); state = 'rec'; emit();
