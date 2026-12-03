@@ -114,11 +114,28 @@
       ask: text => api('askQ', { text, who: me && me.id }),
       translate: (text, from) => api('cc', { text, from, name: me.name }),
       onSync: () => setTimeout(refresh, 300 + Math.floor(Math.random() * 6000)), // spread out: 40+ phones must not hit the backend in the same second
-      onLeft: why => { exitRoom(); lastStatus = ''; if (why === 'left') setStatus('left'); refresh(); } });
-    try { await KRoom.join(p); KRoom.setLock(!!(last && last.state && last.state.micLock)); api('joined').catch(() => {}); toast('✅ You are in the meeting · നിങ്ങൾ മീറ്റിംഗിലാണ്', 4000); }
+      onLeft: why => { if (why === 'left') inCallMark(false); exitRoom(); lastStatus = ''; if (why === 'left') setStatus('left'); refresh(); } });
+    try { await KRoom.join(p); inCallMark(true); backTrap(); KRoom.setLock(!!(last && last.state && last.state.micLock)); api('joined').catch(() => {}); toast('✅ You are in the meeting · നിങ്ങൾ മീറ്റിംഗിലാണ്', 4000); }
     catch (e) { exitRoom(); setStatus('error', e.message); }
     entering = false;
   }
+  /* like Google Meet on a phone: the back button does not throw you out, and a dropped call can be rejoined with one tap */
+  const icKey = 'knpl.md.incall.' + mid;
+  function inCallMark(on) { try { if (on) localStorage.setItem(icKey, String(Date.now())); else localStorage.removeItem(icKey); } catch (e) {} }
+  setInterval(() => { if (KRoom.inCall) inCallMark(true); }, 15000);
+  const wasInCall = () => { const t = +localStorage.getItem(icKey) || 0; return t && Date.now() - t < 3 * 3600 * 1000; };
+  let trapped = false;
+  function backTrap() { if (trapped) return; trapped = true; try { history.pushState({ knplCall: 1 }, ''); } catch (e) {} }
+  window.addEventListener('popstate', () => {
+    if (!KRoom.inCall) { trapped = false; return; }
+    trapped = false; backTrap();
+    let sh = $('jBackSheet');
+    if (!sh) { sh = document.createElement('div'); sh.id = 'jBackSheet'; sh.className = 'j-sheet'; document.body.appendChild(sh); }
+    sh.innerHTML = `<div class="j-sheet-c"><b>Leave the meeting?</b><span class="ml">മീറ്റിംഗിൽ നിന്ന് പുറത്തുപോകണോ?</span><div class="j-sheet-b"><button class="btn gold" data-s="stay">Stay · തുടരുക</button><button class="btn danger" data-s="leave">Leave · പുറത്തുപോകുക</button></div></div>`;
+    sh.classList.add('show');
+    sh.onclick = async e => { const b = e.target.closest('button'); if (!b && e.target !== sh) return; sh.classList.remove('show');
+      if (b && b.dataset.s === 'leave') { inCallMark(false); await KRoom.leave(); exitRoom(); lastStatus = 'left'; setStatus('left'); } };
+  });
   function exitRoom() { document.body.classList.remove('incall'); $('jRoom').classList.add('hidden'); }
   function setStatus(st, extra) {
     const box = $('jStatus'); box.className = 'j-status ' + st;
@@ -126,6 +143,7 @@
       waiting: '⏳ <b>Asking to join…</b> The admin will let you in soon. Keep this page open.<br><span class="ml">ചേരാൻ അനുമതി ചോദിച്ചു… അഡ്മിൻ ഉടൻ പ്രവേശിപ്പിക്കും. ഈ പേജ് തുറന്നുവെക്കുക.</span>',
       notstarted: '⏳ <b>You are on the list.</b> The meeting room opens when the admin starts the meeting.<br><span class="ml">അഡ്മിൻ മീറ്റിംഗ് തുടങ്ങുമ്പോൾ മീറ്റിംഗ് റൂം തുറക്കും.</span>',
       approved: '✅ <b>You can join now.</b> Tap <b>Join now</b>.<br><span class="ml">ഇപ്പോൾ ചേരാം – Join now അമർത്തുക.</span>',
+      dropped: '📶 <b>You were disconnected</b> (phone call, network or the page closed). Tap <b>Rejoin</b> – you go straight back in.<br><span class="ml">കണക്ഷൻ പോയി. Rejoin അമർത്തിയാൽ നേരെ മീറ്റിംഗിലേക്ക് തിരികെ കയറാം.</span>',
       left: '👋 <b>You left the meeting.</b> Tap <b>Join now</b> to rejoin.<br><span class="ml">നിങ്ങൾ മീറ്റിംഗിൽ നിന്ന് പുറത്തുപോയി. വീണ്ടും ചേരാൻ Join now അമർത്തുക.</span>',
       removed: '🚪 <b>You were removed from the call.</b> You may ask to join again.<br><span class="ml">നിങ്ങളെ മീറ്റിംഗിൽ നിന്ന് നീക്കി. വീണ്ടും അനുമതി ചോദിക്കാം.</span>',
       denied: '🚫 The admin has not let you into this meeting. Please contact the KNPL committee.<br><span class="ml">ഈ മീറ്റിംഗിൽ പ്രവേശനം അനുവദിച്ചിട്ടില്ല.</span>',
@@ -133,7 +151,7 @@
       error: '⚠️ <b>Could not open the meeting room.</b> ' + esc(extra || '') + '<br><span class="ml">മീറ്റിംഗ് റൂം തുറക്കാനായില്ല – പേജ് റീലോഡ് ചെയ്യുക.</span>'
     };
     box.innerHTML = T[st] || '';
-    $('jJoin').classList.toggle('hidden', !(['approved', 'left'].includes(st) && pass)); $('jJoin').textContent = st === 'left' ? '▶ Rejoin · വീണ്ടും ചേരുക' : '▶ Join now · ഇപ്പോൾ ചേരുക';
+    $('jJoin').classList.toggle('hidden', !(['approved', 'left', 'dropped'].includes(st) && pass)); $('jJoin').textContent = st === 'left' || st === 'dropped' ? '▶ Rejoin · വീണ്ടും ചേരുക' : '▶ Join now · ഇപ്പോൾ ചേരുക';
     $('jAgain').classList.toggle('hidden', st !== 'removed');
   }
 
@@ -153,8 +171,8 @@
         let st = my.status === 'none' ? 'waiting' : my.status || me.status || 'waiting';
         if (my.status === 'none') api('checkin', { contactId: me.id, vk: me.vk || (who && who.vk) }).catch(() => {});
         if (my.room) { pass = my.room; roomErr = 0; }
-        if (s.ended) { if (KRoom.inCall) { await KRoom.leave(); exitRoom(); } st = 'ended'; }
-        else if (st === 'removed' || st === 'denied') { if (KRoom.inCall) { await KRoom.leave(); exitRoom(); } }
+        if (s.ended) { inCallMark(false); if (KRoom.inCall) { await KRoom.leave(); exitRoom(); } st = 'ended'; }
+        else if (st === 'removed' || st === 'denied') { inCallMark(false); if (KRoom.inCall) { await KRoom.leave(); exitRoom(); } }
         else if (st === 'approved') {
           if (KRoom.inCall) st = 'incall';
           else if (my.roomError) { roomErr++; st = roomErr > 4 ? 'error' : 'notstarted'; }
@@ -162,6 +180,7 @@
           else if (gesture && lastStatus !== 'left') { st = 'incall'; enterRoom(my.room); }
         }
         if (lastStatus === 'left' && st === 'approved') st = 'left';
+        else if (st === 'approved' && wasInCall()) st = 'dropped';
         if (st !== 'incall' && st !== lastStatus) setStatus(st, my.roomError);
         if (st !== 'incall') lastStatus = st;
         if (KRoom.inCall) { KRoom.setHand(!!my.hand); KRoom.setLock(!!s.micLock); }

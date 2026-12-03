@@ -89,11 +89,28 @@ window.KRoom = (() => {
     call.on('error', e => { const msg = (e && (e.errorMsg || (e.error && e.error.msg))) || ''; ended(/eject/i.test(msg) ? 'removed' : 'error', msg); });
     await call.join({ url: pass.url, token: pass.token, startVideoOff: true, startAudioOff: true });
     try { if (call.updateSendSettings) call.updateSendSettings({ video: 'bandwidth-optimized' }); } catch (e) {}
-    wasAudio = false; render();
+    wasAudio = false; render(); wake(true);
     banner('🎤 You are in the meeting. Your mic is <b>off</b> – tap <b>Mic</b> when you want to speak.<br><span class="ml">നിങ്ങൾ മീറ്റിംഗിലാണ്. മൈക്ക് ഓഫാണ് – സംസാരിക്കാൻ Mic അമർത്തുക.</span>', 'go', 7000);
   }
   async function leave() { if (!call) return; leaving = true; try { await call.leave(); } catch (e) {} cleanup(); }
-  function cleanup() { ccStop(); capt = {}; if (!call) return; try { call.destroy(); } catch (e) {} call = null; Object.values(audios).forEach(a => a.remove()); audios = {}; tiles = {}; if (el) { q('.kr-grid').innerHTML = ''; q('.kr-spot').classList.add('hidden'); } }
+  /* phones: keep the screen awake during the call (a locked screen pauses the browser and drops the call) */
+  let wlock = null;
+  async function wake(on) {
+    try { if (on && call && 'wakeLock' in navigator && document.visibilityState === 'visible' && !wlock) { wlock = await navigator.wakeLock.request('screen'); wlock.addEventListener('release', () => { wlock = null; }); }
+      if (!on && wlock) { const w = wlock; wlock = null; await w.release(); } } catch (e) {}
+  }
+  /* back in the page after a phone call / switching apps: restart the sound, keep the screen awake, check the mic */
+  function resume() {
+    if (!call) return; wake(true);
+    Object.values(audios).forEach(a => { try { const p = a.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {} });
+    try {
+      const me = call.participants().local, t = me && me.tracks && me.tracks.audio;
+      if (me && me.audio && t && /interrupted|off|blocked/.test(t.state)) { selfMuting = Date.now(); call.setLocalAudio(false); banner('📞 <b>Your mic was switched off after the phone call.</b> Tap <b>Mic</b> when you want to speak.<br><span class="ml">ഫോൺ കോളിന് ശേഷം മൈക്ക് ഓഫാക്കി. സംസാരിക്കാൻ Mic അമർത്തുക.</span>', '', 7000); }
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resume(); });
+  window.addEventListener('focus', resume);
+  function cleanup() { wake(false); ccStop(); capt = {}; if (!call) return; try { call.destroy(); } catch (e) {} call = null; Object.values(audios).forEach(a => a.remove()); audios = {}; tiles = {}; if (el) { q('.kr-grid').innerHTML = ''; q('.kr-spot').classList.add('hidden'); } }
   function ended(why, msg) { const was = !!call; cleanup(); if (was && opt.onLeft) opt.onLeft(why, msg); }
 
   /* ---------- controls (same words as Google Meet) ---------- */
@@ -342,7 +359,7 @@ window.KRoom = (() => {
   function toast(m) { (opt.toast || (() => {}))(m); }
 
   return {
-    mount, join, leave, endForAll,
+    mount, join, leave, endForAll, resume,
     get inCall() { return !!call; },
     refresh: render,
     send: d => { if (call) try { call.sendAppMessage(d, '*'); } catch (e) {} },
