@@ -962,11 +962,17 @@
   const sumDlg = $('sumDlg');
   async function makeSummary() {
     const m = mt(cur); $('sumMsg').innerHTML = '<span class="spin"></span> Reading the discussion, answers and decisions… (about 20 seconds)';
-    try { const o = await Store.call('summary', { meetingId: cur, facts: momText(m) }); m.summary = o.text; Store.save(); $('sumText').value = o.text;
+    try { const o = await Store.call('summary', { meetingId: cur, facts: momText(m) }); m.summary = o.text; m.summarySig = qsSig(); Store.save(); $('sumText').value = o.text;
       $('sumMsg').textContent = `Done – made from ${o.lines || 0} spoken sentences plus the notes, answers, polls and quiz. Please check names and numbers.`; }
     catch (e) { $('sumMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
   }
-  $('lcSummary').onclick = async () => { await pulse(); const m = mt(cur); $('sumText').value = m.summary || ''; $('sumMsg').textContent = m.summary ? 'Saved summary. Press ✨ Make again to rebuild it.' : ''; sumDlg.showModal(); if (!m.summary) makeSummary(); };
+  /* questions/answers fingerprint – when answers change after a summary was made, the summary is rebuilt */
+  const qsSig = () => questions.map(x => x.id + ':' + x.status + ':' + String(x.answer || '').length).sort().join('|');
+  $('lcSummary').onclick = async () => {
+    await pulse(); try { const o = await Store.call('questions', { meetingId: cur }); questions = o.list || questions; } catch (e) {}
+    const m = mt(cur), stale = m.summary && m.summarySig !== qsSig();
+    $('sumText').value = m.summary || ''; $('sumMsg').textContent = m.summary ? 'Saved summary. Press ✨ Make again to rebuild it.' : ''; sumDlg.showModal();
+    if (!m.summary || stale) { if (stale) toast('Answers changed since the last summary – making it again with the latest answers.', 5000); makeSummary(); } };
   $('sumMake').onclick = makeSummary;
   $('sumClose').onclick = () => { mt(cur).summary = $('sumText').value; Store.save(); sumDlg.close(); };
   async function sumPdf() { const m = mt(cur); m.summary = $('sumText').value; Store.save(); return { blob: await Docs.pdf({ title: 'Meeting Summary', subtitle: m.title, blocks: Docs.mdToBlocks(m.summary.replace(/^# .*\n/, '')), headRight: fmtD(m.date) }), name: Docs.safeName(`KNPL_Meeting_Summary_${m.title}_${m.date}`) + '.pdf' }; }
