@@ -462,3 +462,4 @@ body.ptmode #nav [data-view=meetings],body.ptmode #lcFinish,body.ptmode #lcGuide
 .tm-row.no{color:#94a3b8}
 .tm-row small{text-align:right}
 .badge.mod{background:#fff7e0;color:#7a5b14}.att-p.is-mod{background:#fffaf0;border-radius:10px;padding-left:6px}
+.btn.navy-b{background:#0b1f3a;color:#fff;border-color:#0b1f3a}

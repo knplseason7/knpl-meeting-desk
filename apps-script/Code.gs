@@ -498,6 +498,7 @@ function checkin(req) {
     sh.appendRow([req.meetingId, c.id, c.name, c.role, c.team || '', c.whatsapp, String(req.deviceId || '').slice(0, 60), new Date(), status, c.email, '']);
   });
   cput('st_' + req.meetingId + '_' + req.deviceId, status); bustCk(req.meetingId);
+  cput('who_' + req.meetingId + '_' + req.deviceId, { id: c.id, name: c.name, team: c.team || '' }, 21600); // so typed questions always carry the name
   return { contact: pub(c), status };
 }
 /* people already in the KNPL directory with a confirmed mail ID go straight in (no waiting) – the admin can switch this off per meeting */

@@ -32,7 +32,7 @@ window.KRoom = (() => {
       <div class="kr-top"><span class="kr-live">● LIVE</span><b class="kr-title">${esc(opt.title || 'KNPL Meeting')}</b><span class="grow"></span><span class="kr-count" title="People in the call">${svg('people')} <b>0</b></span></div>
       <div class="kr-banner hidden"></div>
       <div class="kr-main">
-        <div class="kr-stage"><div class="kr-spot hidden"><video autoplay playsinline muted></video><span class="kr-spot-n"></span></div><div class="kr-grid"></div><div class="kr-cc hidden" aria-live="polite"></div><div class="kr-empty">Connecting to the meeting… · ബന്ധിപ്പിക്കുന്നു…</div></div>
+        <div class="kr-stage"><div class="kr-spot hidden"><video autoplay playsinline muted></video><span class="kr-spot-n"></span></div><div class="kr-grid"></div><div class="kr-cc hidden" aria-live="polite"></div><div class="kr-recb hidden" title="This meeting is being recorded">● REC</div><div class="kr-empty">Connecting to the meeting… · ബന്ധിപ്പിക്കുന്നു…</div></div>
         <aside class="kr-side hidden">
           <div class="kr-side-h"><b class="kr-side-t"></b><button class="kr-x" data-a="close" title="Close">✕</button></div>
           <div class="kr-people"></div>
@@ -105,7 +105,7 @@ window.KRoom = (() => {
       if (!on) selfMuting = Date.now(); call.setLocalAudio(on); if (on) hideBanner(); }
     if (a === 'cam') call.setLocalVideo(!me.video);
     if (a === 'hand') setHand(!hands[me.session_id], true);
-    if (a === 'share') { if (me.tracks && me.tracks.screenVideo && /playable|loading/.test(me.tracks.screenVideo.state)) call.stopScreenShare(); else call.startScreenShare(); }
+    if (a === 'share') { if (me.tracks && me.tracks.screenVideo && /playable|loading/.test(me.tracks.screenVideo.state)) call.stopScreenShare(); else { if (opt.beforeShare) try { opt.beforeShare(); } catch (e) {} call.startScreenShare(); } }
     if (a === 'chat' || a === 'people') openSide(side === a ? '' : a);
     if (a === 'close') openSide('');
     if (a === 'muteall') { const n = others().filter(p => p.audio).length; call.updateParticipants({ '*': { setAudio: false } }); toast(n ? `🔇 Muted ${n} ${n > 1 ? 'people' : 'person'}.` : 'Everyone is already muted.'); }
@@ -155,8 +155,11 @@ window.KRoom = (() => {
     if (d.t === 'sync' && opt.onSync) opt.onSync();
     if (d.t === 'lock') setLock(!!d.on);
     if (d.t === 'cc') ccIn(from, d);
+    if (d.t === 'rec') { recSeen = d.on ? Date.now() : 0; recBadge(); }
     if (d.t === 'ended') banner('🙏 The admin ended the call for everyone. · മീറ്റിംഗ് അവസാനിച്ചു.', 'stop', 8000);
   }
+  let recSeen = 0, recBT = null;
+  function recBadge() { if (!el) return; const b = q('.kr-recb'); const on = recSeen && Date.now() - recSeen < 45000; b.classList.toggle('hidden', !on); clearTimeout(recBT); if (on) recBT = setTimeout(recBadge, 46000); }
   function askUnmute(html) {
     banner(html + '<div class="kr-banner-a"><button class="btn gold sm" data-b="unmute">🎤 Unmute</button><button class="btn sm ghost" data-b="no">Not now</button></div>', 'go', 0);
     q('.kr-banner').onclick = e => { const b = e.target.closest('[data-b]'); if (!b) return; if (b.dataset.b === 'unmute' && call) call.setLocalAudio(true); hideBanner(); };
@@ -351,6 +354,17 @@ window.KRoom = (() => {
     setLock: on => setLock(on), get locked() { return locked; },
     count: () => call ? Object.keys(call.participants()).length : 0,
     /* every voice in the call (mine included) – for the admin's recording */
-    audioTracks: () => call ? Object.values(call.participants()).flatMap(p => ['audio', 'screenAudio'].map(k => track(p, k))).filter(Boolean) : []
+    audioTracks: () => call ? Object.values(call.participants()).flatMap(p => ['audio', 'screenAudio'].map(k => track(p, k))).filter(Boolean) : [],
+    /* for the admin's floating controls */
+    micOn: () => { const me = call && call.participants().local; return !!(me && me.audio); },
+    toggleMic: () => act('mic'),
+    sharing: () => { const me = call && call.participants().local; return !!(me && me.tracks && me.tracks.screenVideo && /playable|loading/.test(me.tracks.screenVideo.state)); },
+    toggleShare: () => act('share'),
+    /* whatever is being presented right now (mine first, then anyone's), else null */
+    screenTrack: () => { if (!call) return null; const ps = Object.values(call.participants()); const p = ps.find(x => x.local && track(x, 'screenVideo')) || ps.find(x => track(x, 'screenVideo')); return p ? { track: track(p, 'screenVideo'), name: p.user_name } : null; },
+    speaker: () => nameOf(speaker) || '',
+    ccGet: () => ({ show: ccShow(), share: ccShare(), speak: cc.speak || 'ml-IN', running: recOn, supported: !!SR }),
+    ccSet: (k, v) => { cc[k] = v; ccSave(); ccStop(); render(); drawCC(); },
+    captions: () => { const show = ccShow() === 'off' ? 'orig' : ccShow(); return Object.entries(capt).filter(([, c]) => Date.now() - c.at < 9000).sort((a, b) => a[1].at - b[1].at).slice(-2).map(([, c]) => { const same = (show === 'en' && /^en/.test(c.lang)) || (show === 'ml' && /^ml/.test(c.lang)) || show === 'orig'; return { name: first(c.name), text: same ? c.text : (c[show] || c.text), ml: show === 'ml' || (same && /^ml/.test(c.lang)) }; }); }
   };
 })();

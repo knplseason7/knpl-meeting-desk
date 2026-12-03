@@ -15,8 +15,8 @@
 <link rel="dns-prefetch" href="https://script.googleusercontent.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/base.css?v=3">
-<link rel="stylesheet" href="css/knpl.css?v=16">
-<link rel="stylesheet" href="css/room.css?v=12">
+<link rel="stylesheet" href="css/knpl.css?v=17">
+<link rel="stylesheet" href="css/room.css?v=13">
 </head>
 <body class="console">
 
@@ -76,6 +76,7 @@
         <div class="lc-actions">
           <span class="pres-pill hidden" id="lcPresenter"></span>
           <span class="timer-pill" id="lcTimer">00:00</span>
+          <button class="btn navy-b" id="lcControls" title="Floating controls that stay on top while you present – record, break, subtitles, presenter">🎛 Controls</button>
           <button class="btn gold" id="lcOpenScreen">🖥 Meeting screen</button>
           <button class="btn" id="lcCheckinWa">🔗 Join link</button>
         </div>
@@ -92,7 +93,7 @@
         <!-- recording: admin only (hidden for presenters and members) -->
         <div class="rec-bar hidden" id="recBar">
           <button class="rec-btn" id="recGo" title="Record this meeting to Google Drive"><span class="rec-dot"></span><b id="recGoT">Record</b></button>
-          <select id="recMode" title="What to record"><option value="video">🎥 Screen + voices</option><option value="audio">🎙 Voices only (smallest)</option></select>
+          <select id="recMode" title="What to record"><option value="video">🎥 Meeting screen + voices</option><option value="audio">🎙 Voices only (smallest)</option></select>
           <span class="rec-st" id="recSt">Saved to Drive in parts · ☕ <b>Break</b> saves the part</span>
           <span class="grow"></span>
           <span class="rec-links" id="recLinks"></span>
@@ -478,8 +479,9 @@
 <script src="js/store.js?v=8"></script>
 <script src="js/docs.js?v=5"></script>
 <script async src="https://unpkg.com/@daily-co/daily-js"></script>
-<script src="js/room.js?v=7"></script>
-<script src="js/rec.js?v=2"></script>
-<script src="js/console.js?v=23"></script>
+<script src="js/room.js?v=8"></script>
+<script src="js/rec.js?v=3"></script>
+<script src="js/ctlbar.js?v=1"></script>
+<script src="js/console.js?v=24"></script>
 </body>
 </html>

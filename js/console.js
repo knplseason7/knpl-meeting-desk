@@ -366,7 +366,7 @@
     $('liveEmpty').classList.toggle('hidden', !!m); $('liveWrap').classList.toggle('hidden', !m); $('lcBottom').classList.toggle('hidden', !m);
     if (!m) return;
     $('lcHeading').textContent = [m.heading, m.type].filter(Boolean).join(' · '); $('lcTitle').textContent = m.title; $('lcWhen').textContent = `${fmtD(m.date)} · ${fmtT(m.time)} · ${m.dur} min · you are the ${meRole()}`;
-    renderAgenda(); renderPoll(); renderQuiz(); renderAtt(); renderHands(); renderTopics(); roomUi();
+    renderAgenda(); renderPoll(); renderQuiz(); renderAtt(); renderHands(); renderTopics(); roomUi(); $('lcControls').classList.toggle('hidden', !!PT);
     clearInterval(timerT); const tick = () => { const s = Math.max(0, Math.floor(((m.endedAt || Date.now()) - (m.startedAt || Date.now())) / 1000)); $('lcTimer').textContent = `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; $('lcTimer').title = m.endedAt ? 'Meeting ended – total duration' : 'Time since the meeting started'; if (m.endedAt) clearInterval(timerT); }; timerT = setInterval(tick, 1000); tick();
     clearInterval(pulseT); pulseT = setInterval(pulse, 3000); pulse();
     document.querySelectorAll('#sceneBar button').forEach(b => b.classList.toggle('active', b.dataset.scene === scene));
@@ -551,20 +551,46 @@
       time: fmtT(m.time), presenter: (curPresenter && curPresenter.name) || m.presenter || '', host: (mod && mod.name) || (fm && fm.name) || (ME && ME.name) || '',
       agenda: (m.agenda || []).map(a => a.t).filter(Boolean), people: attPeople().map(p => ({ name: p.name || '', team: p.team || '' })) };
   }
-  $('recGo').onclick = async () => {
-    if (KRec.state !== 'off') { if (confirm('Stop recording? The current part will be saved to Drive.')) { KRec.stop(); toast('⏹ Recording stopped – saving the last part to Drive…', 4000); } return; }
-    const m = mt(cur); if (!m || !KRoom.inCall) { toast('Join the call first.'); return; }
-    const mode = $('recMode').value;
-    if (mode === 'video') toast('Choose the window to record – e.g. the Meeting Screen window or this tab – and press Share.', 6000);
+  /* start recording: "Meeting screen + voices" records whatever is being presented in the meeting (no screen picker) */
+  async function recStart(mode) {
+    const m = mt(cur); if (!m || !KRoom.inCall) { toast('Join the call first.'); return false; }
     try {
-      await KRec.start({ mode, meetingId: cur, title: m.title || 'KNPL meeting', tracks: () => KRoom.audioTracks(), api: (a, d) => Store.call(a, d), onState: recUi, intro: recIntro, onEndedByBrowser: () => toast('⏹ Screen sharing stopped – recording saved to Drive.', 5000),
+      await KRec.start({ mode, meetingId: cur, title: m.title || 'KNPL meeting', tracks: () => KRoom.audioTracks(), api: (a, d) => Store.call(a, d), onState: i => { recUi(i); recTell(); }, intro: recIntro,
+        source: () => KRoom.screenTrack(), idle: () => ({ line1: SCENE_NAMES[scene] || 'Live', line2: KRoom.speaker() ? 'Speaking: ' + KRoom.speaker() : '' }),
+        onEndedByBrowser: () => toast('⏹ Screen sharing stopped – recording saved to Drive.', 5000),
         onSaved: r => toast(`✅ ${r.name.split(' – ').slice(1, 2).join('')} saved to Drive (${r.sizeMB} MB)`, 5000),
         onError: (e, dl) => { toast('⚠️ Could not save a recording part to Drive: ' + e.message, 8000); if (confirm('The recording part could not be saved to Drive. Download it to this computer instead?')) dl(); } });
       if (scene === 'break') KRec.pause();
-      toast('⏺ Recording started. Tap ☕ Break to save a part; Stop when the meeting ends.', 5000);
-    } catch (e) { KRec.stop(); toast(e.name === 'NotAllowedError' ? 'Recording cancelled.' : e.message, 6000); }
-    recUi();
+      toast('⏺ Recording started. ☕ Break saves a part; Stop when the meeting ends.', 5000); recUi(); recTell(); return true;
+    } catch (e) { KRec.stop(); toast(e.name === 'NotAllowedError' ? 'Recording cancelled.' : e.message, 6000); recUi(); return false; }
+  }
+  /* members see "● REC" while recording */
+  let recTold = 0; function recTell(force) { const on = KRec.state === 'rec'; if (!KRoom.inCall) return; if (force || on !== recTold || on) { KRoom.send({ t: 'rec', on }); recTold = on; } }
+  setInterval(() => { if (KRec.state === 'rec') recTell(true); }, 15000);
+  $('recGo').onclick = async () => {
+    if (KRec.state !== 'off') { if (confirm('Stop recording? The current part will be saved to Drive.')) { KRec.stop(); recTell(true); toast('⏹ Recording stopped – saving the last part to Drive…', 4000); } recUi(); return; }
+    await recStart($('recMode').value);
   };
+  /* ---------- floating admin controls (always on top, even over full-screen slides) ---------- */
+  const SCENE_NAMES = { welcome: 'Welcome', agenda: 'Agenda', whiteboard: 'Whiteboard', poll: 'Poll', answer: 'Answer', quiz: 'Quiz', quizres: 'Quiz result', explain: 'Explain', attendance: 'Attendance', break: 'Break', thanks: 'Thank you' };
+  let prevScene = 'agenda', ctlRecs = [];
+  const ctlApi = {
+    state: () => { const m = mt(cur) || {}; const saved = KRec.info().saved || [];
+      const recs = ctlRecs.slice(); saved.forEach(x => { if (!recs.some(r => r.link === x.link)) recs.push({ part: x.part, link: x.link, sizeMB: x.sizeMB }); });
+      return { logo: new URL('img/knpl-logo-128.png', location.href).href, title: m.title || 'KNPL meeting', clock: $('lcTimer').textContent, rec: KRec.info(), uploading: KRec.uploading,
+        cc: KRoom.ccGet(), captions: KRoom.captions(), scene, sharing: KRoom.sharing(), mic: KRoom.micOn(), inCall: KRoom.inCall,
+        presenter: curPresenter && curPresenter.name, presenterId: curPresenter && curPresenter.contactId,
+        people: attPeople().filter(p => p.dev && !p.isMod && p.dev !== 'moderator-console').map(p => ({ name: p.name, team: p.team, role: p.role, contactId: p.contactId, deviceId: p.dev })), recordings: recs }; },
+    recToggle: async () => { if (KRec.state !== 'off') { KRec.stop(); recTell(true); toast('⏹ Recording stopped – saving the last part to Drive…', 4000); recUi(); } else await recStart('video'); },
+    breakToggle: () => { if (scene === 'break') sendScene(prevScene && prevScene !== 'break' ? prevScene : 'agenda'); else { prevScene = scene; sendScene('break'); } },
+    shareToggle: () => KRoom.toggleShare(), micToggle: () => KRoom.toggleMic(),
+    ccSet: (k, v) => KRoom.ccSet(k, v),
+    loadRecordings: () => Store.call('recList', { meetingId: cur }).then(o => { ctlRecs = (o.list || []).map(x => ({ part: x.part, link: x.link, sizeMB: x.sizeMB, minutes: x.minutes })); }).catch(() => {}),
+    setPresenter: p => setPresenter(p, true),
+    focusDesk: () => { try { window.focus(); } catch (e) {} }
+  };
+  function openControls() { if (PT) return; KCtl.show(ctlApi).then(ok => { if (!ok) toast('Allow pop-ups for this site to open the floating controls.', 6000); }); }
+  $('lcControls').onclick = openControls;
   $('lcRoomJoin').onclick = async () => {
     const m = mt(cur); if (!m) return;
     if (m.endedAt) { delete m.endedAt; Store.save(); renderLive(); } // rejoining an ended meeting: the clock runs again
@@ -575,7 +601,7 @@
       const fm = fixedMod(), nm = PT ? PT.name : fm ? fm.name : ME ? ME.name : (S().settings.presenter || 'Admin');
       const pass = PT ? await Store.call('roomPresenter', { meetingId: cur }) : await Store.call('roomAdmin', { meetingId: cur, name: nm, contactId: fm ? fm.id : 'admin' });
       roomMid = cur;
-      KRoom.mount($('lcRoomBox'), { admin: !PT, presenter: !!PT, title: m.title, name: nm, toast, info: roomInfo, waiting: roomWaiting,
+      KRoom.mount($('lcRoomBox'), { admin: !PT, presenter: !!PT, title: m.title, name: nm, toast, info: roomInfo, waiting: roomWaiting, beforeShare: PT ? null : () => { if (!KCtl.isOpen) openControls(); },
         translate: (text, from) => Store.call('cc', { meetingId: cur, deviceId: PT ? 'presenter' : 'moderator-console', text, from, name: nm }),
         onAdmit: (ids, st) => approveIds(ids || roomWaiting().map(p => p.contactId), st),
         onRemove: PT ? null : uid => { if (uid && remoteAtt.some(r => r.contactId === String(uid))) approveIds([String(uid)], 'removed'); },
@@ -656,8 +682,8 @@
 
   /* ---------- presenter picked by the moderator ---------- */
   let curPresenter = null;
-  async function setPresenter(p) {
-    if (p && !confirm(`Make ${p.name} the presenter? Their phone/laptop gets the presenter console for this meeting.`)) return;
+  async function setPresenter(p, sure) {
+    if (p && !sure && !confirm(`Make ${p.name} the presenter? Their phone/laptop gets the presenter console for this meeting.`)) return;
     try { await Store.call('presenterSet', Object.assign({ meetingId: cur }, p || { remove: true })); curPresenter = p ? { name: p.name, contactId: p.contactId } : null; renderPresenter(); renderAtt(); sendScene(scene);
       toast(p ? `🎤 ${first(p.name)} is the presenter – a button "Open presenter console" appears on their page.` : 'Presenter access removed.', 6000); }
     catch (e) { toast(e.message, 5000); }

@@ -265,3 +265,6 @@ body.ptmode #lcSummary{display:none!important}
 .qs-own{display:block;width:100%}
 .qs-own textarea{display:block;width:100%!important;max-width:none;box-sizing:border-box;min-height:84px;border:2px solid #e2e7ef;border-radius:10px;padding:8px 10px;font:14px Inter,sans-serif;margin:6px 0 2px;resize:vertical}
 .qs-own textarea:focus{outline:none;border-color:#c9a227}
+/* recording badge everyone sees */
+.kr-recb{position:absolute;top:10px;left:10px;z-index:4;background:rgba(185,28,28,.92);color:#fff;font:800 11.5px Inter,sans-serif;letter-spacing:.06em;padding:4px 10px;border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,.3);animation:krrec 1.6s infinite}
+@keyframes krrec{50%{opacity:.55}}

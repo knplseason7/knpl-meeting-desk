@@ -76,7 +76,17 @@ const KRec = (() => {
     cx.fillStyle = GOLD2; cx.font = '600 22px Inter, sans-serif'; cx.fillText(`Part ${part} \u00b7 ${d.date || ''}${d.presenter ? ' \u00b7 Presenter: ' + d.presenter : ''}`, 60, 345);
     cx.fillStyle = '#c9d4e8'; cx.font = '500 20px Inter, sans-serif'; cx.fillText('Audio recording', 60, 400);
   }
+  function drawIdle() {
+    const d = introData || {}, i = (o.idle && o.idle()) || {}; bg(); brand(78);
+    cx.fillStyle = '#fff'; cx.font = '800 44px Montserrat, Inter, sans-serif'; cx.fillText(fit(d.title || 'KNPL Meeting', W - 120, cx.font), 60, 300);
+    if (i.line1) { cx.fillStyle = GOLD2; cx.font = '700 26px Inter, sans-serif'; cx.fillText(fit(i.line1, W - 120, cx.font), 60, 360); }
+    if (i.line2) { cx.fillStyle = '#c9d4e8'; cx.font = '500 22px Inter, sans-serif'; cx.fillText(fit(i.line2, W - 120, cx.font), 60, 404); }
+    cx.save(); cx.globalAlpha = .82; rr(16, 16, 210, 30, 15); cx.fillStyle = NAVY; cx.fill(); cx.fillStyle = GOLD2; cx.font = '700 14px Montserrat, sans-serif'; cx.fillText(`KNPL \u00b7 Part ${part}`, 32, 37); cx.restore();
+  }
   function drawLive() {
+    if (o.source) { const s = o.source(), t = s && s.track;
+      if (t && t.readyState === 'live') { if (vid._tid !== t.id) { vid.srcObject = new MediaStream([t]); vid._tid = t.id; vid.play().catch(() => {}); } }
+      else { if (vid && vid._tid) { vid.srcObject = null; vid._tid = ''; } drawIdle(); return; } }
     cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
     if (vid && vid.videoWidth) { const s = Math.min(W / vid.videoWidth, H / vid.videoHeight), w = vid.videoWidth * s, h = vid.videoHeight * s; cx.drawImage(vid, (W - w) / 2, (H - h) / 2, w, h); }
     // small corner tag so shared clips stay identifiable
@@ -101,7 +111,8 @@ const KRec = (() => {
     if (state !== 'off') return;
     o = opts; part = 0; saved.length = 0;
     if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error('Recording needs Chrome or Edge on a laptop.');
-    if (o.mode === 'video') {
+    if (o.mode === 'video' && o.source) { vid = document.createElement('video'); vid.muted = true; vid.playsInline = true; }
+    else if (o.mode === 'video') {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) throw new Error('Screen recording needs Chrome or Edge on a laptop. Choose “Voices only” instead.');
       display = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 10, max: 12 }, width: { max: 1920 }, height: { max: 1080 } }, audio: false, selfBrowserSurface: 'include', surfaceSwitching: 'include' });
       display.getVideoTracks()[0].addEventListener('ended', () => { if (state !== 'off') { stop(); o.onEndedByBrowser && o.onEndedByBrowser(); } });
