@@ -495,7 +495,16 @@ function checkin(req) {
       sh.getRange(i + 2, 7).setValue(String(req.deviceId).slice(0, 40) + '~' + data[i][1]); data[i][6] = '';
       cache().removeAll(['rt_' + req.meetingId + '_' + req.deviceId, 'who_' + req.meetingId + '_' + req.deviceId, 'jn_' + req.meetingId + '_' + req.deviceId]);
     }
-    for (let i = 0; i < data.length; i++) if (data[i][0] === req.meetingId && String(data[i][1]) === c.id) {
+    // the same person on a second phone/laptop: give that device its own row (same status) instead of moving the row
+    // back and forth between the two devices every few seconds
+    const mine = data.map((r, i) => i).filter(i => data[i][0] === req.meetingId && String(data[i][1]) === c.id);
+    const sameDev = mine.find(i => data[i][6] === req.deviceId);
+    const busy = sameDev == null && mine.find(i => data[i][6] && data[i][6] !== req.deviceId && (data[i][8] === 'approved' || data[i][10]));
+    if (busy != null && busy !== false && req.deviceId) {
+      status = data[busy][8] || 'waiting'; if (req.again && (status === 'removed' || status === 'denied')) status = 'waiting';
+      sh.appendRow([req.meetingId, c.id, c.name, c.role, c.team || '', c.whatsapp, String(req.deviceId).slice(0, 60), new Date(), status, c.email, '']); return;
+    }
+    for (let i = 0; i < data.length; i++) if (data[i][0] === req.meetingId && String(data[i][1]) === c.id && (sameDev == null || i === sameDev)) {
       status = data[i][8] || 'waiting'; if (req.again && (status === 'removed' || status === 'denied')) status = 'waiting';
       if (status === 'waiting' && autoAdmit(req.meetingId, c)) status = 'approved';
       sh.getRange(i + 2, 2, 1, 9).setValues([[c.id, c.name, c.role, c.team || '', c.whatsapp, String(req.deviceId || ''), data[i][7] || new Date(), status, c.email]]); return;
@@ -837,7 +846,8 @@ function askQ(req) {
   const text = String(req.text || '').trim().slice(0, 500); if (text.length < 3) throw new Error('Please type your question.');
   const rk = 'qn_' + req.meetingId + '_' + req.deviceId; const n = Number(cache().get(rk) || 0); if (n >= 8) throw new Error('Please wait a minute before sending more questions.'); cache().put(rk, String(n + 1), 60);
   let who = cget('who_' + req.meetingId + '_' + req.deviceId);
-  if (!who) { const r = rows('Checkins').find(x => x[0] === req.meetingId && x[6] === req.deviceId) || []; who = { id: String(r[1] || ''), name: r[2] || 'Member', team: r[4] || '' }; cput('who_' + req.meetingId + '_' + req.deviceId, who); }
+  if (!who) { const r = rows('Checkins').find(x => x[0] === req.meetingId && x[6] === req.deviceId) || []; if (!r[1] && req.who) { const r2 = rows('Checkins').find(x => x[0] === req.meetingId && String(x[1]) === String(req.who) && x[8] === 'approved'); if (r2) r.push.apply(r, r2); }
+    who = { id: String(r[1] || ''), name: r[2] || 'Member', team: r[4] || '' }; cput('who_' + req.meetingId + '_' + req.deviceId, who); }
   const id = 'q' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
   appendTo('Questions', [req.meetingId, id, new Date(), who.id, who.name, who.team, text, 'new', '']);
   cache().remove('qs_' + req.meetingId);

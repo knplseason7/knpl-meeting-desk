@@ -102,7 +102,7 @@
     KRoom.mount($('jRoom'), { title: (last && last.state && last.state.title) || 'KNPL Meeting', name: me.name, toast,
       info: uid => roster[uid] || (String(uid) === String(me.id) ? me : {}),
       onHand: up => api('hand', up ? { up: true, q: '', name: me.name, role: me.role, team: me.team } : { up: false }).catch(() => {}),
-      ask: text => api('askQ', { text }),
+      ask: text => api('askQ', { text, who: me && me.id }),
       translate: (text, from) => api('cc', { text, from, name: me.name }),
       onSync: () => setTimeout(refresh, 300 + Math.floor(Math.random() * 6000)), // spread out: 40+ phones must not hit the backend in the same second
       onLeft: why => { exitRoom(); lastStatus = ''; if (why === 'left') setStatus('left'); refresh(); } });
