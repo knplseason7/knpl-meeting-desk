@@ -40,6 +40,10 @@
     $('jCMail').classList.toggle('hidden', !needMail);
     $('jCMailShow').innerHTML = newMail ? `📧 ${esc(newMail)}` : c.email ? `📧 ${esc(c.email)}` : '';
     $('fAckL').classList.toggle('hidden', !(needMail || register || (newMail && c.email && !sameMail(c.email, newMail))));
+    // a personal link forwarded to someone else: say clearly whose link this is, so attendance and questions go to the right person
+    const fn = String(c.name || '').split(' ')[0];
+    $('jOwnWarn').innerHTML = cParam ? `⚠️ This is <b>${esc(c.name)}</b>'s personal link. If you are not ${esc(fn)}, tap <b>Not me</b> below and enter your own mail ID – otherwise your attendance and questions will go in ${esc(fn)}'s name.<br><span class="ml">ഇത് ${esc(c.name)} ന്റെ ലിങ്ക് ആണ്. നിങ്ങൾ ${esc(fn)} അല്ലെങ്കിൽ <b>Not me</b> അമർത്തി നിങ്ങളുടെ മെയിൽ ഐഡി നൽകുക.</span>` : '';
+    $('jOwnWarn').classList.toggle('hidden', !cParam);
     step('jConfirm');
   }
   const sameMail = (masked, typed) => { const m = String(masked || '').toLowerCase(), t = String(typed || '').toLowerCase(); return m === t || (m[0] === t[0] && m.split('@')[1] === t.split('@')[1]); };
