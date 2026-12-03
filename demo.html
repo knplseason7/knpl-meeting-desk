@@ -5,445 +5,93 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="img/favicon.png">
 <meta name="theme-color" content="#0b1f3a">
-<title>KNPL Meeting Desk – Demo</title>
-<meta name="description" content="Try every feature of the KNPL Meeting Desk with sample data.">
+<title>KNPL Meeting Desk – Practice</title>
+<meta name="description" content="Practise on the real KNPL Meeting Desk with sample data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&family=Noto+Sans+Malayalam:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{--navy:#0b1f3a;--navy2:#13305a;--navy3:#1d4277;--gold:#c9a227;--gold2:#e5c158;--goldl:#f7eed2;--bg:#f4f6fa;--ink:#14213a;--mut:#64708a;--line:#e2e7ef;--red:#dc2626;--green:#16a34a}
+:root{--navy:#0b1f3a;--navy2:#13305a;--navy3:#1d4277;--gold:#c9a227;--gold2:#e5c158;--goldl:#f7eed2;--bg:#f4f6fa;--ink:#14213a;--mut:#64708a;--line:#e2e7ef}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.5 Inter,'Noto Sans Malayalam',system-ui,sans-serif;color:var(--ink);background:var(--bg)}
 h1,h2,h3{font-family:Montserrat,Inter,sans-serif;margin:0}
-button{font:inherit;cursor:pointer}
 .ml{font-family:'Noto Sans Malayalam',Inter,sans-serif}
-.hidden{display:none!important}
-/* hero */
-.hero{background:linear-gradient(140deg,var(--navy),var(--navy2) 65%,var(--navy3));color:#fff;padding:26px 18px 70px;position:relative;overflow:hidden}
+.hero{background:linear-gradient(140deg,var(--navy),var(--navy2) 65%,var(--navy3));color:#fff;padding:26px 18px 74px;position:relative;overflow:hidden}
 .hero:after{content:'';position:absolute;right:-90px;top:-110px;width:320px;height:320px;border-radius:50%;border:34px solid rgba(201,162,39,.15)}
-.hero .in{max-width:1100px;margin:0 auto;position:relative;z-index:1}
+.in{max-width:1000px;margin:0 auto;position:relative;z-index:1}
 .brand{display:flex;align-items:center;gap:12px}
 .brand img{width:48px;height:48px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px var(--gold)}
 .brand small{display:block;color:var(--gold2);font:700 11px Montserrat;letter-spacing:.14em}
 .brand b{font:800 20px Montserrat}
 .hero h1{font-size:clamp(26px,5vw,40px);margin:22px 0 6px}
-.hero p{color:#c9d4e8;margin:0;max-width:680px}
-.demo-tag{display:inline-block;margin-top:12px;background:rgba(229,193,88,.16);color:var(--gold2);border:1px solid rgba(229,193,88,.4);border-radius:20px;padding:4px 12px;font-size:12.5px;font-weight:600}
-/* role tabs */
-.roles{max-width:1100px;margin:-44px auto 0;padding:0 14px;position:relative;z-index:2;display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-.role{background:#fff;border:0;border-radius:16px;padding:14px 12px;text-align:left;box-shadow:0 8px 24px rgba(11,31,58,.1);border-top:4px solid transparent;transition:.15s}
-.role i{font-style:normal;font-size:24px}
-.role b{display:block;font:700 15px Montserrat;margin-top:2px}
-.role span{font-size:12.5px;color:var(--mut)}
-.role.on{border-top-color:var(--gold);box-shadow:0 10px 28px rgba(11,31,58,.18);transform:translateY(-2px)}
-@media(max-width:640px){.roles{grid-template-columns:repeat(2,1fr)}.role span{display:none}}
-/* layout */
-.wrap{max-width:1100px;margin:22px auto 40px;padding:0 14px}
-.stage{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:20px;align-items:start}
-@media(max-width:900px){.stage{grid-template-columns:1fr}}
-.panel{background:#fff;border-radius:20px;box-shadow:0 6px 22px rgba(11,31,58,.08);padding:18px}
-.panel h2{font-size:18px;margin-bottom:4px}
-.lead{color:var(--mut);font-size:14px;margin:0 0 12px}
-/* try list */
-.try{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.try li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font-size:14px}
-.try li .ck{width:22px;height:22px;border-radius:50%;border:2px solid #cbd5e1;flex:none;display:grid;place-items:center;font-size:12px;color:#fff;margin-top:1px}
-.try li.done{background:#f3faf5;border-color:#bfe3c9}
-.try li.done .ck{background:var(--green);border-color:var(--green)}
-.try li small{display:block;color:var(--mut);font-size:12.5px}
-.prog{height:8px;background:var(--line);border-radius:6px;overflow:hidden;margin:12px 0 4px}
-.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),var(--gold2));width:0;transition:width .4s}
-.progt{font-size:12.5px;color:var(--mut)}
-/* devices */
-.phone{width:min(360px,100%);margin:0 auto;background:#0f172a;border-radius:36px;padding:10px;box-shadow:0 20px 50px rgba(11,31,58,.3)}
-.phone .scr{border-radius:28px;overflow:hidden;height:640px;position:relative;background:#101c2c;color:#fff;display:flex;flex-direction:column}
-.laptop .scr{border-radius:14px 14px 0 0;border:10px solid #0f172a;border-bottom-width:14px;overflow:hidden;background:#f4f6fa;min-height:470px;position:relative}
-.laptop .base{height:14px;background:linear-gradient(#cbd5e1,#94a3b8);border-radius:0 0 18px 18px;margin:0 -16px}
-.cap{text-align:center;color:var(--mut);font-size:12.5px;margin-top:10px}
-/* room (member) */
-.rtop{display:flex;align-items:center;gap:8px;padding:12px 14px;background:#0b1f3a;font-size:13px}
-.live{background:var(--red);border-radius:12px;padding:1px 8px;font-size:11px;font-weight:700}
-.rtop b{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tiles{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;align-content:start;overflow:hidden}
-.tile{background:#1c2b42;border-radius:14px;aspect-ratio:4/3;position:relative;display:grid;place-items:center;border:2px solid transparent}
-.tile.big{grid-column:1/-1;aspect-ratio:16/9;background:linear-gradient(135deg,#13305a,#0b1f3a)}
-.tile.spk{border-color:var(--gold2);box-shadow:0 0 0 3px rgba(229,193,88,.25)}
-.av{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font:800 18px Montserrat;background:var(--goldl);color:var(--navy)}
-.tile .nm{position:absolute;left:8px;bottom:6px;font-size:11.5px;background:rgba(0,0,0,.45);padding:1px 7px;border-radius:8px}
-.tile .hand{position:absolute;right:8px;top:6px;font-size:18px}
-.slide{text-align:center;padding:10px}
-.slide small{color:var(--gold2);font:700 10px Montserrat;letter-spacing:.1em}
-.slide b{display:block;font:800 17px Montserrat;margin-top:4px}
-.cc{position:absolute;left:10px;right:10px;bottom:132px;background:rgba(0,0,0,.72);border-radius:10px;padding:7px 10px;font-size:13.5px;text-align:center}
-.banner{margin:0 8px 6px;background:#3a2a06;border:1px solid #6b5217;color:#fde9b0;border-radius:12px;padding:8px 10px;font-size:12.5px}
-.ask{display:flex;gap:6px;padding:0 8px 6px}
-.ask input{flex:1;border:0;border-radius:20px;padding:9px 12px;background:#1c2b42;color:#fff;font:13px Inter;outline:none}
-.ask button{border:0;border-radius:20px;background:var(--gold);color:var(--navy);font-weight:700;padding:0 14px;font-size:13px}
-.bar{display:flex;justify-content:space-around;padding:8px 4px 12px;background:#0b1f3a}
-.bar button{border:0;background:#22324b;color:#fff;width:46px;height:46px;border-radius:50%;font-size:18px;position:relative}
-.bar button.off{background:#4a1d24}
-.bar button.on{background:var(--gold);color:var(--navy)}
-.bar button.leave{background:var(--red)}
-.bar button em{position:absolute;bottom:-15px;left:50%;transform:translateX(-50%);font:600 9.5px Inter;font-style:normal;color:#9fb0cc;white-space:nowrap}
-.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;color:var(--ink);border-radius:20px 20px 0 0;padding:16px;box-shadow:0 -10px 30px rgba(0,0,0,.3);z-index:5}
-.sheet h3{font-size:15px;margin-bottom:8px}
-.sheet .x{position:absolute;right:12px;top:10px;border:0;background:#eef1f6;border-radius:50%;width:28px;height:28px}
-.opt{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:7px;position:relative;overflow:hidden}
-.opt i{position:absolute;inset:0 auto 0 0;background:var(--goldl);transition:width .6s;z-index:0}
-.opt span{position:relative;z-index:1;display:flex;justify-content:space-between}
-.opt.mine{border-color:var(--gold)}
-.joinbox{flex:1;display:flex;flex-direction:column;justify-content:center;padding:26px;gap:12px;text-align:center}
-.joinbox input{border:0;border-radius:14px;padding:13px;font:15px Inter;text-align:center}
-.btn{border:0;border-radius:14px;padding:12px 16px;font-weight:700;background:var(--gold);color:var(--navy)}
-.btn.navy{background:var(--navy);color:#fff}
-.btn.ghost{background:#eef1f6;color:var(--navy)}
-.btn.red{background:var(--red);color:#fff}
-.btn.sm{padding:7px 12px;border-radius:10px;font-size:13px}
-.spin{width:34px;height:34px;border-radius:50%;border:4px solid rgba(255,255,255,.2);border-top-color:var(--gold2);margin:0 auto;animation:sp 1s linear infinite}
-@keyframes sp{to{transform:rotate(360deg)}}
-.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,140px);background:var(--navy);color:#fff;padding:11px 18px;border-radius:14px;font-size:14px;z-index:99;transition:transform .25s;max-width:92vw;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.25)}
-.toast.show{transform:translate(-50%,0)}
-/* owner page */
-.own{background:#f6f8fc;color:var(--ink);flex:1;overflow:auto}
-.own .hd{background:linear-gradient(135deg,var(--navy),var(--navy3));color:#fff;padding:16px 16px 46px;font:700 15px Montserrat}
-.own .hd small{display:block;color:var(--gold2);font:600 11px Inter}
-.own .cards{margin-top:-34px;padding:0 12px 16px;display:flex;flex-direction:column;gap:10px}
-.oc{background:#fff;border-radius:16px;padding:14px;border-top:3px solid var(--gold);box-shadow:0 4px 14px rgba(11,31,58,.08);font-size:13.5px}
-.oc h3{font-size:14px;margin-bottom:6px}
-.pin{width:100%;font:700 28px Montserrat;letter-spacing:14px;text-align:center;padding:10px 0 10px 14px;border:2px solid var(--line);border-radius:14px;background:#f6f8fc}
-.oc input,.oc select{width:100%;border:2px solid var(--line);border-radius:12px;padding:9px 10px;font:14px Inter;background:#f6f8fc;margin-bottom:7px}
-.tm{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #eef1f6}
-.tm:last-child{border:0}
-.tm .av{width:30px;height:30px;font-size:12px}
-.tm b{flex:1;font-size:13.5px}
-.st{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px}
-.st.ok{background:var(--navy2);color:#fff}.st.no{background:var(--goldl);color:#8a6a1f}
-.chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
-.chips span{background:var(--goldl);color:#6b5217;font-size:11px;font-weight:600;border-radius:14px;padding:2px 8px}
-.err{color:#b4433f;font-size:12.5px;margin:4px 0}
-.ok{color:var(--green);font-size:12.5px;margin:4px 0;font-weight:600}
-/* presenter / admin laptop UI */
-.app{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;font-size:13px}
-@media(max-width:560px){.app{grid-template-columns:1fr}}
-.box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px}
-.box h3{font-size:13px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
-.scenes{display:flex;flex-wrap:wrap;gap:5px;grid-column:1/-1}
-.scenes button{border:0;background:#e8edf6;border-radius:16px;padding:6px 10px;font-size:12px;font-weight:600}
-.scenes button.on{background:var(--navy);color:#fff;box-shadow:0 0 0 2px var(--gold)}
-.screen{grid-column:1/-1;aspect-ratio:16/7;border-radius:12px;background:linear-gradient(135deg,var(--navy),var(--navy3));color:#fff;display:flex;flex-direction:column;justify-content:center;padding:16px 22px;position:relative;overflow:hidden}
-.screen:before{content:'MEETING SCREEN · everyone sees this';position:absolute;top:8px;right:12px;font:700 9px Montserrat;letter-spacing:.1em;color:rgba(229,193,88,.7)}
-.screen small{color:var(--gold2);font:700 10px Montserrat;letter-spacing:.12em}
-.screen h4{font:800 22px Montserrat;margin:4px 0}
-.screen ol,.screen ul{margin:4px 0 0;padding-left:18px;font-size:12.5px;color:#dbe3f0}
-.screen .cur{color:var(--gold2);font-weight:700}
-.pb{margin:3px 0}.pb div{display:flex;justify-content:space-between;font-size:12px}.pb span{display:block;height:8px;background:rgba(255,255,255,.12);border-radius:5px;overflow:hidden}.pb span i{display:block;height:100%;background:var(--gold2);transition:width .6s}
-.q{border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:6px}
-.q .who{font-size:11.5px;color:var(--mut)}
-.q .a{background:#f3f6fb;border-left:3px solid var(--navy2);border-radius:8px;padding:6px 8px;margin-top:6px;font-size:12.5px}
-.q .a.rev{border-left-color:#b45309;background:#fffaf0}
-.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-.wp{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #eef1f6}
-.wp:last-child{border:0}
-.wp .av{width:30px;height:30px;font-size:12px}
-.wp b{flex:1;font-size:12.5px}
-.wp small{display:block;color:var(--mut);font-weight:400}
-.recbar{grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--navy);color:#c9d4e8;border-radius:12px;padding:9px 12px}
-.recbar.on{background:linear-gradient(90deg,#3b0d12,var(--navy) 60%)}
-.recbar.brk{background:linear-gradient(90deg,#3a2a06,var(--navy) 60%)}
-.recbtn{border:0;border-radius:20px;padding:7px 14px;background:var(--red);color:#fff;font-weight:700;display:flex;align-items:center;gap:6px}
-.recbtn i{width:10px;height:10px;border-radius:50%;background:#fff}
-.recbar.on .recbtn,.recbar.brk .recbtn{background:#fff;color:#b91c1c}.recbar.on .recbtn i,.recbar.brk .recbtn i{background:#b91c1c;border-radius:2px}
-.rl{color:#ff6b6b;font-weight:700;animation:bl 1.2s infinite}@keyframes bl{50%{opacity:.35}}
-.parts a{background:var(--navy2);color:var(--gold2);border-radius:12px;padding:3px 9px;font-size:12px;font-weight:600;text-decoration:none;margin-left:4px}
-.intro{grid-column:1/-1}
-.intro img{width:100%;border-radius:10px;display:block}
-.sum{grid-column:1/-1;font-size:12.5px;max-height:260px;overflow:auto}
-.sum h4{font:700 13px Montserrat;color:var(--navy);margin:8px 0 3px}
-.sum ul{margin:0;padding-left:18px}
-.foot{text-align:center;color:var(--mut);font-size:13px;margin-top:26px}
+.hero p{color:#c9d4e8;margin:0;max-width:700px}
+.tag{display:inline-block;margin-top:12px;background:rgba(229,193,88,.16);color:var(--gold2);border:1px solid rgba(229,193,88,.4);border-radius:20px;padding:4px 12px;font-size:12.5px;font-weight:600}
+.grid{max-width:1000px;margin:-48px auto 0;padding:0 14px;position:relative;z-index:2;display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+@media(max-width:720px){.grid{grid-template-columns:1fr}}
+.card{background:#fff;border-radius:20px;padding:18px;box-shadow:0 8px 24px rgba(11,31,58,.1);border-top:4px solid var(--gold);display:flex;flex-direction:column;gap:8px}
+.card h2{font-size:19px;display:flex;align-items:center;gap:8px}
+.card h2 i{font-style:normal;font-size:26px}
+.card p{margin:0;color:var(--mut);font-size:14px}
+.card ul{margin:0;padding-left:18px;font-size:14px}
+.card li{margin:2px 0}
+.login{background:var(--goldl);border-radius:12px;padding:8px 12px;font-size:13.5px}
+.login b{font-family:Montserrat}
+.go{display:block;text-align:center;text-decoration:none;background:var(--navy);color:#fff;font-weight:700;border-radius:14px;padding:12px;margin-top:auto}
+.go:hover{background:var(--navy2)}
+.go.gold{background:var(--gold);color:var(--navy)}
+.wrap{max-width:1000px;margin:18px auto 40px;padding:0 14px}
+.tip{background:#fff;border-radius:16px;padding:14px 16px;border-left:4px solid var(--navy2);font-size:14px;margin-bottom:12px}
+.foot{text-align:center;color:var(--mut);font-size:13px;margin-top:20px}
 .foot a{color:var(--navy2);font-weight:700}
+.reset{border:0;background:#eef1f6;border-radius:10px;padding:7px 12px;font:600 13px Inter;cursor:pointer;color:var(--navy)}
 </style>
 </head>
 <body>
 <header class="hero"><div class="in">
   <div class="brand"><img src="img/knpl-logo-128.png" alt="KNPL"><div><small>KNPL-7 · PLAYBOOK SERIES</small><b>KNPL Meeting Desk</b></div></div>
-  <h1>See how our meetings work</h1>
-  <p>Pick your role and tap around. Everything here is a safe practice copy with sample people – nothing is sent, saved or recorded.</p>
-  <span class="demo-tag">🎓 Demo mode · sample data only</span>
+  <h1>Practise on the real Desk</h1>
+  <p>These are the <b>same pages</b> we use for KNPL meetings – the same buttons, screens and steps – filled with sample people and a sample meeting. Nothing you do here reaches the real meetings.</p>
+  <p class="ml" style="margin-top:6px">യഥാർത്ഥ മീറ്റിംഗ് പേജുകൾ തന്നെ – സാമ്പിൾ വിവരങ്ങളോടെ പരിശീലിക്കാം.</p>
+  <span class="tag">🎓 Practice mode · sample data · safe to try anything</span>
 </div></header>
 
-<nav class="roles" id="roles">
-  <button class="role on" data-r="member"><i>👥</i><b>Member</b><span>Join, speak, ask, vote</span></button>
-  <button class="role" data-r="owner"><i>👑</i><b>Owner</b><span>Mail ID &amp; my team</span></button>
-  <button class="role" data-r="presenter"><i>🎤</i><b>Presenter</b><span>Screen, polls, answers</span></button>
-  <button class="role" data-r="admin"><i>🛡️</i><b>Admin</b><span>Admit, record, summary</span></button>
-</nav>
+<section class="grid">
+  <div class="card">
+    <h2><i>👥</i>Join as a member</h2>
+    <p>The meeting page every member uses: join, mic and camera, raise hand, question box, subtitles, polls and quiz.</p>
+    <div class="login">Mail ID to use: <b>member.practice@gmail.com</b></div>
+    <a class="go gold" href="join.html?demo=1&m=practice-s1">▶ Join the practice meeting</a>
+  </div>
+  <div class="card">
+    <h2><i>👑</i>Mail ID page (owners &amp; players)</h2>
+    <p>Log in with 4 digits, save your mail ID. Owners also see their team, share the link and add a Team Meeting Attendee.</p>
+    <div class="login">Owner: <b>1111</b> · Drafted player: <b>2222</b><br><small>Add attendee – try <b>9000009002</b> (pool Dominator → refused) and <b>9000009001</b> (Rising Star Core → allowed)</small></div>
+    <a class="go" href="profile.html?demo=1">▶ Open the mail ID page</a>
+  </div>
+  <div class="card">
+    <h2><i>🎤</i>Present (presenter view)</h2>
+    <p>The presenter's console: scenes on the meeting screen, polls, quiz, Questions tab with AI answers, mute and floor controls.</p>
+    <div class="login">You are <b>Arun P (Presenter)</b> for the practice meeting.</div>
+    <a class="go" href="index.html?demo=1&ptdemo=1">▶ Open as presenter</a>
+  </div>
+  <div class="card">
+    <h2><i>🛡️</i>Run the meeting (admin)</h2>
+    <p>The full admin Desk: meetings, people, waiting room, recording with Break, end call, meeting summary, settings.</p>
+    <div class="login">Opens straight in as <b>Admin</b> – no code needed in practice.</div>
+    <a class="go" href="index.html?demo=1">▶ Open the admin Desk</a>
+  </div>
+</section>
 
 <main class="wrap">
-<!-- ================= MEMBER ================= -->
-<section class="stage" data-p="member">
-  <div>
-    <div class="phone"><div class="scr" id="mScr">
-      <div class="joinbox" id="mJoin">
-        <img src="img/knpl-logo-128.png" alt="" style="width:64px;margin:0 auto;border-radius:50%;background:#fff">
-        <h3 style="color:#fff">Session 1 · The Auction</h3>
-        <p style="margin:0;color:#b8c6de;font-size:13px">Join with your registered mail ID<br><span class="ml">രജിസ്റ്റർ ചെയ്ത മെയിൽ ഐഡി</span></p>
-        <input id="mMail" value="hari.n@gmail.com">
-        <button class="btn" id="mAsk">Ask to join</button>
-      </div>
-      <div class="joinbox hidden" id="mWait"><div class="spin"></div><b>Letting you in…</b><span style="color:#b8c6de;font-size:13px">Registered members go straight in.</span></div>
-      <div class="hidden" id="mRoom" style="display:flex;flex-direction:column;height:100%">
-        <div class="rtop"><span class="live">● LIVE</span><b>Session 1 · The Auction</b><span>👥 24</span></div>
-        <div class="tiles" id="mTiles"></div>
-        <div class="cc hidden" id="mCC"></div>
-        <div class="banner" id="mBan">🔒 <b>Mics are off during the presentation.</b> Type your question below.<br><span class="ml">ചോദ്യങ്ങൾ താഴെ ടൈപ്പ് ചെയ്യുക.</span></div>
-        <div class="ask"><input id="mQ" placeholder="❓ Type a question for the presenter"><button id="mQs">Send</button></div>
-        <div class="bar">
-          <button class="off" data-m="mic" title="Mic">🎙️<em>Mic</em></button>
-          <button class="off" data-m="cam" title="Camera">📷<em>Camera</em></button>
-          <button data-m="hand" title="Raise hand">✋<em>Hand</em></button>
-          <button data-m="cc" title="Subtitles">CC<em>Subtitles</em></button>
-          <button data-m="chat" title="Chat">💬<em>Chat</em></button>
-          <button class="leave" data-m="leave" title="Leave">📞<em>Leave</em></button>
-        </div>
-        <div class="sheet hidden" id="mSheet"></div>
-      </div>
-    </div></div>
-    <p class="cap">Member's phone</p>
-  </div>
-  <div class="panel">
-    <h2>👥 As a member</h2><p class="lead">Try each one on the phone – it ticks off as you go.</p>
-    <ul class="try" data-t="member">
-      <li data-k="join"><span class="ck">✓</span><div>Join with your mail ID<small>Tap <b>Ask to join</b>. Registered members enter straight away.</small></div></li>
-      <li data-k="mic"><span class="ck">✓</span><div>Tap the mic<small>Mics are locked while the presenter talks – that keeps the meeting clear.</small></div></li>
-      <li data-k="hand"><span class="ck">✓</span><div>Raise your hand ✋<small>The presenter sees it and may let you speak.</small></div></li>
-      <li data-k="q"><span class="ck">✓</span><div>Send a question<small>Type in the question box – answered after the presentation, with your name.</small></div></li>
-      <li data-k="cc"><span class="ck">✓</span><div>Turn on subtitles<small>Choose English or മലയാളം.</small></div></li>
-      <li data-k="poll"><span class="ck">✓</span><div>Vote in the poll<small>A poll pops up a few seconds after you join.</small></div></li>
-      <li data-k="chat"><span class="ck">✓</span><div>Open chat<small>Messages go to everyone and into the meeting summary.</small></div></li>
-    </ul>
-    <div class="prog"><i></i></div><div class="progt"></div>
-  </div>
-</section>
-
-<!-- ================= OWNER ================= -->
-<section class="stage hidden" data-p="owner">
-  <div>
-    <div class="phone"><div class="scr"><div class="own" id="oScr">
-      <div class="hd"><small>Playbook Series · മെയിൽ ഐഡി</small>KNPL Meetings</div>
-      <div class="cards" id="oCards"></div>
-    </div></div></div>
-    <p class="cap">Mail ID page – one common link for everyone</p>
-  </div>
-  <div class="panel">
-    <h2>👑 As a franchise owner</h2><p class="lead">Everyone registers a mail ID here once. Owners also manage their team.</p>
-    <ul class="try" data-t="owner">
-      <li data-k="login"><span class="ck">✓</span><div>Log in with 4 digits<small>Last 4 digits of your WhatsApp number. Try <b>8725</b>.</small></div></li>
-      <li data-k="mail"><span class="ck">✓</span><div>Save your mail ID<small>Only this mail ID can join KNPL meetings.</small></div></li>
-      <li data-k="team"><span class="ck">✓</span><div>Check your team<small>✓ done / … pending for each drafted player.</small></div></li>
-      <li data-k="share"><span class="ck">✓</span><div>Share the link with drafted players<small>One tap opens WhatsApp (in the demo, just a message).</small></div></li>
-      <li data-k="add"><span class="ck">✓</span><div>Add a Team Meeting Attendee<small>Namboodiri / KNPL Legacy; outside the auction pool, or Rising Star Core. Try number <b>9000000302</b> to see a pool player refused.</small></div></li>
-    </ul>
-    <div class="prog"><i></i></div><div class="progt"></div>
-  </div>
-</section>
-
-<!-- ================= PRESENTER ================= -->
-<section class="stage hidden" data-p="presenter">
-  <div>
-    <div class="laptop"><div class="scr"><div class="app">
-      <div class="scenes" id="pScenes"></div>
-      <div class="screen" id="pScreen"></div>
-      <div class="box"><h3>❓ Questions <span id="pQn" style="color:var(--mut)"></span></h3><div id="pQs"></div><button class="btn navy sm" id="pAll">🤖 Answer all</button></div>
-      <div class="box"><h3>🎙 Room</h3>
-        <div class="wp"><b>🔇 Mute all</b><button class="btn ghost sm" id="pMute">Mute all</button></div>
-        <div class="wp"><b>🔒 Lock mics</b><button class="btn ghost sm" id="pLock">Locked ✓</button></div>
-        <div class="wp"><span class="av">SN</span><b>Sunil Narayanan ✋<small>Guardians of Kamboja</small></b><button class="btn sm" id="pUnmute">Ask to unmute</button></div>
-        <div class="wp"><b>🖥️ Share screen</b><button class="btn ghost sm" id="pShare">Present</button></div>
-      </div>
-    </div></div><div class="base"></div></div>
-    <p class="cap">Presenter's laptop – the console</p>
-  </div>
-  <div class="panel">
-    <h2>🎤 As the presenter</h2><p class="lead">The admin makes you presenter for the meeting. You run the screen and the room.</p>
-    <ul class="try" data-t="presenter">
-      <li data-k="scene"><span class="ck">✓</span><div>Change the screen<small>Welcome, Agenda, Poll, Quiz, Attendance, Break… everyone sees it.</small></div></li>
-      <li data-k="poll"><span class="ck">✓</span><div>Run a poll<small>Tap <b>📊 Poll</b> and watch the live results.</small></div></li>
-      <li data-k="ans"><span class="ck">✓</span><div>Answer a question with AI<small><b>Find answer</b> checks the KNPL rule books in Drive.</small></div></li>
-      <li data-k="rev"><span class="ck">✓</span><div>See "discuss &amp; revert"<small>If our documents don't cover it, the answer says so honestly.</small></div></li>
-      <li data-k="show"><span class="ck">✓</span><div>Show an answer on screen<small><b>Show on screen</b> puts it in front of everyone.</small></div></li>
-      <li data-k="floor"><span class="ck">✓</span><div>Give someone the floor<small>Ask a raised hand to unmute.</small></div></li>
-    </ul>
-    <div class="prog"><i></i></div><div class="progt"></div>
-    <p class="lead" style="margin-top:12px">Only the admin can remove someone, change the presenter, end the call or delete a meeting.</p>
-  </div>
-</section>
-
-<!-- ================= ADMIN ================= -->
-<section class="stage hidden" data-p="admin">
-  <div>
-    <div class="laptop"><div class="scr"><div class="app">
-      <div class="recbar" id="aRec"><button class="recbtn" id="aRecBtn"><i></i><span>Record</span></button><span id="aRecSt">Saved to Drive in parts · ☕ Break saves the part</span><span style="flex:1"></span><span class="parts" id="aParts"></span></div>
-      <div class="box"><h3>⏳ Waiting to join <button class="btn sm" id="aAll">✅ Admit all</button></h3><div id="aWait"></div></div>
-      <div class="box"><h3>🧑‍🤝‍🧑 Attendance <span id="aAttN"></span></h3><div id="aAtt" style="font-size:12.5px;color:var(--mut)"></div>
-        <div class="row"><button class="btn ghost sm" id="aBreak">☕ Break</button><button class="btn ghost sm" id="aBack">📋 Back to agenda</button><button class="btn red sm" id="aEnd">🟥 End for all</button><button class="btn navy sm" id="aSum">📝 Meeting summary</button></div></div>
-      <div class="intro hidden" id="aIntro"><img alt="Recording intro card" id="aIntroImg"></div>
-      <div class="box sum hidden" id="aSumBox"></div>
-    </div></div><div class="base"></div></div>
-    <p class="cap">Admin console – only the admin sees the Record button</p>
-  </div>
-  <div class="panel">
-    <h2>🛡️ As the admin</h2><p class="lead">The admin creates meetings, lets people in, records and closes the meeting.</p>
-    <ul class="try" data-t="admin">
-      <li data-k="admit"><span class="ck">✓</span><div>Admit people<small>Admit one by one, or <b>Admit all</b>. Attendance is marked automatically.</small></div></li>
-      <li data-k="rec"><span class="ck">✓</span><div>Start recording<small>Each part opens with a KNPL intro card – topic, presenter, attendees.</small></div></li>
-      <li data-k="brk"><span class="ck">✓</span><div>Take a ☕ Break<small>The part is saved to Drive; going back starts Part 2.</small></div></li>
-      <li data-k="end"><span class="ck">✓</span><div>End for all<small>Closes the call; attendance, questions and recordings stay.</small></div></li>
-      <li data-k="sum"><span class="ck">✓</span><div>Make the meeting summary<small>Presenter, attendance, topics, questions and points to refine in the rules – as PDF.</small></div></li>
-    </ul>
-    <div class="prog"><i></i></div><div class="progt"></div>
-  </div>
-</section>
-
-<p class="foot">Ready for the real thing? Register your mail ID: <a href="profile.html">knplseason7.github.io/knpl-meeting-desk/profile.html</a><br>KNPL – ടീം സമം, കളി കേമം 🏏</p>
+  <div class="tip">💡 <b>See both sides at once:</b> on a laptop, open <b>Admin</b> in one tab and <b>Join as a member</b> in another. Admit yourself, lock mics, open a poll – and watch it happen on the member's screen. The <b>📺 Meeting Screen</b> button inside the Desk works too.</div>
+  <div class="tip">🎙 The practice call has sample participants and a sample presenter sharing slides. Your mic and camera stay on your device – nothing is sent anywhere. AI answers and the meeting summary use sample rules.</div>
+  <div class="tip">⏱ Want a 2-minute overview instead? <a href="tour.html" style="color:var(--navy2);font-weight:700">Take the quick tour</a>. To start practice again from fresh: <button class="reset" id="reset">↺ Reset practice data</button></div>
+  <p class="foot">Ready for the real thing? Register your mail ID: <a href="profile.html?demo=0">knplseason7.github.io/knpl-meeting-desk/profile.html</a><br>KNPL – ടീം സമം, കളി കേമം 🏏</p>
 </main>
-<div class="toast" id="toast"></div>
-<script src="js/rec.js?v=2"></script>
 <script>
-(() => {
-  const $ = id => document.getElementById(id), qa = (s, r = document) => [...r.querySelectorAll(s)];
-  const toast = (m, ms = 2600) => { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); };
-  const done = (role, k) => { const li = document.querySelector(`.try[data-t=${role}] li[data-k=${k}]`); if (!li || li.classList.contains('done')) return; li.classList.add('done'); prog(role); };
-  function prog(role) { const lis = qa(`.try[data-t=${role}] li`), n = lis.filter(l => l.classList.contains('done')).length, p = document.querySelector(`[data-p=${role}] .prog i`), t = document.querySelector(`[data-p=${role}] .progt`);
-    p.style.width = (100 * n / lis.length) + '%'; t.textContent = n === lis.length ? '🎉 All done – you know this role!' : `${n} of ${lis.length} tried`; }
-  ['member', 'owner', 'presenter', 'admin'].forEach(prog);
-  $('roles').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; qa('.role').forEach(x => x.classList.toggle('on', x === b)); qa('.stage').forEach(s => s.classList.toggle('hidden', s.dataset.p !== b.dataset.r)); if (b.dataset.r === 'owner' && !oState) ownerLogin(); window.scrollTo({ top: document.querySelector('.roles').offsetTop - 10, behavior: 'smooth' }); };
-  const ini = n => n.split(' ').map(w => w[0]).slice(0, 2).join('');
-
-  /* ---------- MEMBER ---------- */
-  const people = [['Rahul E R', 'Presenter'], ['Krishnadas M N', 'Admin'], ['Sunil Narayanan', 'Guardians of Kamboja'], ['Vishnu N', 'Madhura Mavericks'], ['Arjun D C', 'Royal Strikers']];
-  let mHand = false, mCam = false, ccOn = '', ccT = null, voted = false;
-  function tiles() {
-    $('mTiles').innerHTML = `<div class="tile big spk"><div class="slide"><small>KNPL-7 PLAYBOOK SERIES</small><b>Auction pool &amp; categories</b><span style="font-size:12px;color:#b8c6de">Rahul E R is presenting</span></div><span class="nm">🎤 Rahul E R</span></div>`
-      + `<div class="tile">${mCam ? '<div class="av" style="background:#e8edf6">🙂</div>' : `<div class="av">HN</div>`}<span class="nm">You</span>${mHand ? '<span class="hand">✋</span>' : ''}</div>`
-      + people.slice(1).map(p => `<div class="tile"><div class="av">${ini(p[0])}</div><span class="nm">${p[0].split(' ')[0]}</span></div>`).join('');
-  }
-  $('mAsk').onclick = () => { $('mJoin').classList.add('hidden'); $('mWait').classList.remove('hidden'); setTimeout(() => { $('mWait').classList.add('hidden'); $('mRoom').classList.remove('hidden'); tiles(); done('member', 'join'); toast('✅ You are in the meeting · നിങ്ങൾ മീറ്റിംഗിലാണ്'); setTimeout(() => { if (!voted) poll(); }, 6000); }, 1300); };
-  const caps = { en: ['Players are grouped into Conqueror, Dominator and Rising Star.', 'Each team gets the same purse for the auction.', 'Questions will be taken after this section.'], ml: ['കളിക്കാരെ കോൺക്വറർ, ഡോമിനേറ്റർ, റൈസിംഗ് സ്റ്റാർ എന്നിങ്ങനെ തിരിക്കുന്നു.', 'ലേലത്തിന് എല്ലാ ടീമിനും ഒരേ തുക ലഭിക്കും.', 'ഈ ഭാഗം കഴിഞ്ഞ് ചോദ്യങ്ങൾ എടുക്കും.'] };
-  function sheet(html) { $('mSheet').innerHTML = '<button class="x" data-x>✕</button>' + html; $('mSheet').classList.remove('hidden'); }
-  $('mSheet').onclick = e => {
-    if (e.target.closest('[data-x]')) { $('mSheet').classList.add('hidden'); return; }
-    const c = e.target.closest('[data-cc]'); if (c) { ccOn = c.dataset.cc; clearInterval(ccT); $('mSheet').classList.add('hidden'); if (!ccOn) { $('mCC').classList.add('hidden'); return; } let i = 0; const show = () => { $('mCC').innerHTML = `<b style="color:var(--gold2)">Rahul:</b> <span class="${ccOn === 'ml' ? 'ml' : ''}">${caps[ccOn][i++ % 3]}</span>`; }; show(); $('mCC').classList.remove('hidden'); ccT = setInterval(show, 3500); done('member', 'cc'); return; }
-    const v = e.target.closest('[data-v]'); if (v && !voted) { voted = true; const counts = [14, 6, 3]; counts[+v.dataset.v]++; const tot = counts.reduce((a, b) => a + b);
-      qa('.opt', $('mSheet')).forEach((o, i) => { o.querySelector('i').style.width = (100 * counts[i] / tot) + '%'; o.querySelector('b').textContent = Math.round(100 * counts[i] / tot) + '%'; o.classList.toggle('mine', i === +v.dataset.v); });
-      done('member', 'poll'); toast('Vote recorded ✓'); }
-    const s = e.target.closest('[data-send]'); if (s) { const i = $('mSheet').querySelector('input'); if (i.value.trim()) { $('mSheet').querySelector('.msgs').insertAdjacentHTML('beforeend', `<p style="margin:4px 0"><b>You:</b> ${i.value.replace(/</g, '&lt;')}</p>`); i.value = ''; } }
-  };
-  function poll() { sheet(`<h3>📊 Poll · Should the auction use a timer for each bid?</h3>${['Yes – 30 seconds per bid', 'Yes – 60 seconds', 'No timer'].map((o, i) => `<button class="opt" data-v="${i}"><i style="width:0"></i><span>${o}<b></b></span></button>`).join('')}<small style="color:var(--mut)">Tap your answer – results show live.</small>`); }
-  qa('.bar button').forEach(b => b.onclick = () => {
-    const m = b.dataset.m;
-    if (m === 'mic') { done('member', 'mic'); toast('🔒 Mics are locked during the presentation – raise your hand ✋'); $('mBan').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.04)' }, { transform: 'scale(1)' }], 400); }
-    if (m === 'cam') { mCam = !mCam; b.classList.toggle('off', !mCam); tiles(); toast(mCam ? '📷 Camera on' : 'Camera off'); }
-    if (m === 'hand') { mHand = !mHand; b.classList.toggle('on', mHand); tiles(); if (mHand) { done('member', 'hand'); toast('✋ Hand raised – the presenter can see it'); } }
-    if (m === 'cc') sheet(`<h3>CC Subtitles</h3><button class="opt" data-cc=""><span>Off</span></button><button class="opt" data-cc="en"><span>English</span></button><button class="opt" data-cc="ml"><span class="ml">മലയാളം</span></button>`);
-    if (m === 'chat') { done('member', 'chat'); sheet(`<h3>💬 Chat with everyone</h3><div class="msgs" style="max-height:160px;overflow:auto;font-size:13px"><p style="margin:4px 0"><b>Sunil:</b> Good evening all 🙏</p><p style="margin:4px 0"><b>Arjun:</b> Audio is clear 👍</p></div><div class="ask" style="padding:6px 0 0"><input placeholder="Message" style="background:#eef1f6;color:var(--ink)"><button data-send>Send</button></div>`); }
-    if (m === 'leave') toast('In the real meeting this leaves the call – you can rejoin with the same link.');
-  });
-  $('mQs').onclick = () => { const v = $('mQ').value.trim(); if (!v) { toast('Type a question first'); return; } $('mQ').value = ''; done('member', 'q'); toast('❓ Sent to the presenter · ചോദ്യം അയച്ചു'); };
-  $('mQ').onkeydown = e => { if (e.key === 'Enter') $('mQs').click(); };
-
-  /* ---------- OWNER ---------- */
-  let oState = '', oMail = '', team = [['Vishnu Narayanan', 'Drafted Player', 1], ['Hari Namboodiri', 'Drafted Player', 0], ['Deepak V', 'Drafted Player', 1]];
-  function ownerLogin() { oState = 'login'; $('oCards').innerHTML = `<div class="oc" style="text-align:center"><div style="font-size:26px">📘</div><h3 style="font-size:18px">Meeting Mail ID</h3><p style="margin:0 0 10px;color:var(--mut);font-size:12.5px">Last 4 digits of your WhatsApp number<br><span class="ml">അവസാന 4 അക്കം</span></p><input class="pin" id="oPin" inputmode="numeric" maxlength="4" placeholder="• • • •"><button class="btn navy" style="width:100%;margin-top:10px" id="oGo">Continue</button><p class="err" id="oErr"></p></div>`;
-    $('oGo').onclick = () => { if ($('oPin').value !== '8725') { $('oErr').textContent = 'Demo: use 8725'; return; } done('owner', 'login'); ownerHome(); }; $('oPin').onkeydown = e => { if (e.key === 'Enter') $('oGo').click(); }; }
-  function ownerHome() {
-    oState = 'home'; const n = team.filter(t => t[2]).length;
-    $('oCards').innerHTML = `<div class="oc" style="display:flex;gap:10px;align-items:center"><span class="av" style="width:46px;height:46px">KM</span><div><b>Krishnadas M N</b><div class="chips" style="margin:3px 0 0"><span>👑 Owner</span><span>Madhura Mavericks</span></div></div></div>`
-      + (oMail ? `<div class="oc" style="display:flex;gap:10px;align-items:center"><span class="st ok" style="width:32px;height:32px;background:var(--gold);color:var(--navy)">✓</span><div style="flex:1"><small style="color:var(--mut)">Your meeting mail ID</small><br><b>${oMail}</b></div><button class="btn ghost sm" id="oChange">Change</button></div>`
-        : `<div class="oc"><b>Mail ID · മെയിൽ ഐഡി</b><input id="oMail" value="krishnadas.knpl@gmail.com" style="margin-top:6px"><p style="background:var(--goldl);border-radius:10px;padding:7px 9px;font-size:12px;margin:0 0 7px">⚠️ Only this mail ID can join KNPL meetings.</p><label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="oAck" style="width:18px;height:18px;margin:0"> I agree · സമ്മതം</label><button class="btn navy" style="width:100%;margin-top:8px" id="oSave">Save</button><p class="err" id="oErr"></p></div>`)
-      + `<div class="oc"><h3 style="display:flex;justify-content:space-between">My team · എന്റെ ടീം <span class="chips" style="margin:0"><span>${n}/${team.length} done</span></span></h3>${team.map((t, i) => `<div class="tm"><span class="av">${ini(t[0])}</span><b>${t[0]}<br><small style="color:var(--mut);font-weight:400">${t[1]}</small></b><span class="st ${t[2] ? 'ok' : 'no'}">${t[2] ? '✓' : '…'}</span></div>`).join('')}<button class="btn" style="width:100%;margin-top:8px;background:var(--goldl)" id="oShare">📲 Share link with drafted players</button></div>`
-      + `<div class="oc"><h3>➕ Add team meeting attendee</h3><div class="chips"><span>Namboodiri / KNPL Legacy</span><span>Outside auction pool</span><span>or Rising Star Core</span></div><input id="aN" placeholder="Full name" value="Ramesh Namboodiri"><input id="aI" placeholder="Illaperu" value="Kizhakkedathu"><select id="aC"><option value="">Community</option><option>Namboodiri</option><option>KNPL Legacy Member</option></select><input id="aP" placeholder="WhatsApp number" value="9447001122"><button class="btn navy" style="width:100%" id="aAdd">Add attendee</button><p class="err" id="aErr"></p></div>`;
-    done('owner', 'team');
-    if ($('oSave')) $('oSave').onclick = () => { if (!$('oAck').checked) { $('oErr').textContent = 'Tick “I agree”.'; return; } oMail = $('oMail').value.trim(); done('owner', 'mail'); toast('✓ Saved · സേവ് ചെയ്തു'); ownerHome(); };
-    if ($('oChange')) $('oChange').onclick = () => { oMail = ''; ownerHome(); };
-    $('oShare').onclick = () => { done('owner', 'share'); toast('📲 WhatsApp opens with the link for your drafted players'); };
-    $('aAdd').onclick = () => {
-      const c = $('aC').value, p = $('aP').value.replace(/\D/g, ''); $('aErr').textContent = '';
-      if (!c) { $('aErr').textContent = 'Choose the community – Namboodiri or KNPL Legacy Member.'; return; }
-      if (p.length !== 10) { $('aErr').textContent = 'Enter a 10-digit WhatsApp number.'; return; }
-      if (p === '9000000302') { $('aErr').textContent = 'ARJUN D C is in the KNPL-7 auction pool as Dominator Core. Only Rising Star Core players from the pool can be added.'; return; }
-      team.push([$('aN').value.trim() || 'New attendee', 'Team attendee', 0]); done('owner', 'add'); toast('✅ Attendee added – they can now register a mail ID'); ownerHome();
-    };
-  }
-
-  /* ---------- PRESENTER ---------- */
-  const SC = [['welcome', '👋 Welcome'], ['agenda', '📋 Agenda'], ['poll', '📊 Poll'], ['quiz', '🧠 Quiz'], ['answer', '💡 Answer'], ['attendance', '🧑‍🤝‍🧑 Attendance'], ['break', '☕ Break'], ['thanks', '🙏 Thank you']];
-  $('pScenes').innerHTML = SC.map(s => `<button data-s="${s[0]}">${s[1]}</button>`).join('');
-  let shown = null;
-  const QS = [{ who: 'Sunil Narayanan · Guardians of Kamboja', q: 'Can a team bid for two Conqueror players in a row?', a: 'Yes. There is no rule against consecutive bids, as long as the team stays within its purse and the category limits in the KNPL-7 rule book.', src: 'KNPL-7 Auction Rules, section 4' }, { who: 'Vishnu N · Madhura Mavericks', q: 'Can we change the jersey sponsor after the auction?', rev: true }, { who: 'Arjun D C · Royal Strikers', q: 'Is the Power Play code used only once?', a: 'Yes – each franchise can use its Power Play choice code once during the auction.', src: 'Power Play Registration note' }];
-  function scr(s) {
-    const S = $('pScreen'); qa('#pScenes button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
-    const H = { welcome: '<small>KNPL-7 PLAYBOOK SERIES</small><h4>Session 1 · The Auction</h4><div style="color:#c9d4e8;font-size:13px">Presenter: Rahul E R · Thu 3 Dec, 8:00 PM</div>',
-      agenda: '<small>AGENDA</small><ol><li>Welcome</li><li class="cur">Auction pool &amp; categories ◀ now</li><li>Purse, bids &amp; Power Play</li><li>Questions &amp; wrap-up</li></ol>',
-      poll: '<small>POLL · 24 VOTED</small><h4 style="font-size:16px">Use a timer for each bid?</h4>' + [['30 seconds', 58], ['60 seconds', 29], ['No timer', 13]].map(x => `<div class="pb"><div><span>${x[0]}</span><b>${x[1]}%</b></div><span><i style="width:${x[1]}%"></i></span></div>`).join(''),
-      quiz: '<small>QUIZ · QUESTION 1 OF 5</small><h4 style="font-size:16px">How many categories are in the auction pool?</h4><ul><li>2</li><li>3</li><li>4</li></ul>',
-      answer: shown ? `<small>ANSWER</small><h4 style="font-size:15px">${shown.q}</h4><div style="font-size:13px;color:#dbe3f0">${shown.a || 'Good question – we will discuss this in the committee and revert.'}</div>` : '<small>ANSWER</small><h4 style="font-size:16px">Pick a question and tap “Show on screen”</h4>',
-      attendance: '<small>ATTENDANCE · 24 PRESENT</small><div style="font-size:12.5px;color:#dbe3f0;margin-top:4px"><b style="color:var(--gold2)">Madhura Mavericks:</b> Krishnadas, Vishnu, Hari<br><b style="color:var(--gold2)">Guardians of Kamboja:</b> Sunil, Arjun<br><b style="color:var(--gold2)">Royal Strikers:</b> Deepak, Manu, Sreejith …</div>',
-      break: '<small>BREAK</small><h4>☕ Back in 10 minutes</h4>', thanks: '<small>THANK YOU</small><h4>🙏 See you at Session 2</h4><div style="color:#c9d4e8;font-size:13px">KNPL – Team Samam, Kali Kemam</div>' };
-    S.innerHTML = H[s];
-  }
-  scr('welcome');
-  $('pScenes').onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; scr(b.dataset.s); done('presenter', 'scene'); if (b.dataset.s === 'poll') done('presenter', 'poll'); };
-  function renderQs() {
-    $('pQn').textContent = QS.length + ' new';
-    $('pQs').innerHTML = QS.map((x, i) => `<div class="q"><div class="who">${x.who}</div><b>${x.q}</b>${x.ans ? `<div class="a ${x.rev ? 'rev' : ''}">${x.rev ? 'Good question – we will discuss this in the committee and revert.' : x.a + `<br><small style="color:var(--mut)">Source: ${x.src}</small>`}</div><div class="row"><button class="btn sm" data-show="${i}">Show on screen</button></div>` : `<div class="row"><button class="btn ghost sm" data-find="${i}">🤖 Find answer</button></div>`}</div>`).join('');
-  }
-  renderQs();
-  function find(i) { const x = QS[i]; x.ans = true; done('presenter', x.rev ? 'rev' : 'ans'); }
-  $('pQs').onclick = e => { const f = e.target.closest('[data-find]'); if (f) { f.textContent = 'Checking the rule books…'; setTimeout(() => { find(+f.dataset.find); renderQs(); }, 900); }
-    const s = e.target.closest('[data-show]'); if (s) { shown = QS[+s.dataset.show]; scr('answer'); done('presenter', 'show'); toast('💡 Answer is on everyone’s screen'); } };
-  $('pAll').onclick = () => { $('pAll').textContent = 'Answering…'; setTimeout(() => { QS.forEach((x, i) => find(i)); renderQs(); $('pAll').textContent = '🤖 Answer all'; }, 1100); };
-  $('pMute').onclick = () => toast('🔇 Everyone is muted');
-  $('pLock').onclick = e => { const on = e.target.textContent.includes('✓'); e.target.textContent = on ? 'Unlocked' : 'Locked ✓'; toast(on ? '🔓 Members can unmute now' : '🔒 Mics locked for the presentation'); };
-  $('pUnmute').onclick = e => { e.target.textContent = 'Asked ✓'; done('presenter', 'floor'); toast('🗣️ Sunil gets a “Tap to unmute” button on his phone'); };
-  $('pShare').onclick = () => toast('🖥️ In the real meeting, your screen or slides appear for everyone');
-
-  /* ---------- ADMIN ---------- */
-  let wait = [['Hari Namboodiri', 'Madhura Mavericks'], ['Manu Krishnan', 'Royal Strikers'], ['Nithin Raj', 'Thunder Tuskers']], att = ['Krishnadas M N', 'Rahul E R', 'Sunil Narayanan', 'Vishnu N', 'Arjun D C'];
-  function renderAdmin() {
-    $('aWait').innerHTML = wait.length ? wait.map((w, i) => `<div class="wp"><span class="av">${ini(w[0])}</span><b>${w[0]}<small>${w[1]}</small></b><button class="btn sm" data-ad="${i}">Admit</button><button class="btn ghost sm" data-de="${i}">Deny</button></div>`).join('') : '<p style="color:var(--mut);margin:4px 0">No one waiting.</p>';
-    $('aAttN').textContent = att.length + ' present'; $('aAtt').textContent = att.join(', ');
-  }
-  renderAdmin();
-  $('aWait').onclick = e => { const a = e.target.closest('[data-ad]'), d = e.target.closest('[data-de]');
-    if (a) { att.push(wait[+a.dataset.ad][0]); wait.splice(+a.dataset.ad, 1); done('admin', 'admit'); toast('✅ Admitted – attendance marked'); }
-    if (d) { wait.splice(+d.dataset.de, 1); toast('Entry denied'); } renderAdmin(); };
-  $('aAll').onclick = () => { att.push(...wait.map(w => w[0])); wait = []; renderAdmin(); done('admin', 'admit'); toast('✅ Everyone admitted'); };
-  let rs = 'off', part = 0, t0 = 0, parts = [], recT = null;
-  const intro = () => ({ series: 'KNPL-7 Playbook Series', title: 'Session 1 · The Auction', subtitle: 'Auction rules, categories and the Power Play', date: 'Thu, 3 Dec 2026', time: '8:00 PM', presenter: 'Rahul E R', host: 'Krishnadas M N', agenda: ['Welcome & opening remarks', 'Auction pool and categories', 'Purse, bids and Power Play', 'Questions, answers & wrap-up'], people: att.map(n => ({ name: n, team: { 'Krishnadas M N': 'Madhura Mavericks', 'Vishnu N': 'Madhura Mavericks', 'Hari Namboodiri': 'Madhura Mavericks', 'Sunil Narayanan': 'Guardians of Kamboja', 'Arjun D C': 'Royal Strikers', 'Manu Krishnan': 'Royal Strikers', 'Rahul E R': 'Core Committee', 'Nithin Raj': 'Thunder Tuskers' }[n] || 'KNPL' })) });
-  function recUi() {
-    const R = $('aRec'); R.classList.toggle('on', rs === 'rec'); R.classList.toggle('brk', rs === 'brk');
-    $('aRecBtn').querySelector('span').textContent = rs === 'off' ? 'Record' : 'Stop';
-    const s = Math.round((Date.now() - t0) / 1000);
-    $('aRecSt').innerHTML = rs === 'rec' ? `<span class="rl">● REC</span> Part ${part} · ${Math.floor(s / 60)}:${('0' + s % 60).slice(-2)} · ${(s * 0.012).toFixed(1)} MB in Drive` : rs === 'brk' ? `☕ <b style="color:#fff">Break</b> – Part ${part} saved. Restarts as Part ${part + 1} after the break.` : 'Saved to Drive in parts · ☕ Break saves the part';
-    $('aParts').innerHTML = parts.map(p => `<a href="#" onclick="return false">▶ Part ${p}</a>`).join('');
-  }
-  async function newPart() { part++; t0 = Date.now(); rs = 'rec'; recUi(); clearInterval(recT); recT = setInterval(recUi, 1000);
-    if (typeof KRec !== 'undefined' && KRec._draw) { const url = await KRec._draw(intro(), part); $('aIntroImg').src = url; $('aIntro').classList.remove('hidden'); } }
-  $('aRecBtn').onclick = () => {
-    if (rs === 'off') { newPart(); done('admin', 'rec'); toast('⏺ Recording – this part starts with the KNPL intro card'); return; }
-    if (rs === 'rec') parts.push(part); rs = 'off'; clearInterval(recT); recUi(); toast('⏹ Stopped – saved to Drive');
-  };
-  $('aBreak').onclick = () => { if (rs !== 'rec') { toast('Start recording first to see the Break split'); return; } parts.push(part); rs = 'brk'; recUi(); done('admin', 'brk'); toast('☕ Break – Part ' + part + ' saved to Drive'); };
-  $('aBack').onclick = () => { if (rs === 'brk') { newPart(); toast('⏺ Recording again – Part ' + part); } else toast('📋 Agenda is on screen'); };
-  $('aEnd').onclick = () => { if (!confirm('End the call for everyone? (demo)')) return; if (rs === 'rec') parts.push(part); rs = 'off'; clearInterval(recT); recUi(); done('admin', 'end'); toast('📞 Call ended for everyone – recordings and attendance are kept'); };
-  $('aSum').onclick = () => { done('admin', 'sum'); const b = $('aSumBox'); b.classList.remove('hidden');
-    b.innerHTML = `<h3>📝 Meeting summary · Session 1 · The Auction <button class="btn sm" onclick="window.print()">⬇ PDF</button></h3>
-      <h4>Details</h4><ul><li>Thu, 3 Dec 2026 · 8:00 PM · Presenter: Rahul E R · Host: Krishnadas M N</li><li>Attendance: ${att.length} present · ${wait.length} not admitted</li></ul>
-      <h4>Topics discussed</h4><ul><li>Auction pool categories: Conqueror, Dominator, Rising Star</li><li>Purse per team and bid increments</li><li>Power Play code – one use per franchise</li></ul>
-      <h4>Decisions</h4><ul><li>A 30-second timer per bid (poll: 58% in favour)</li></ul>
-      <h4>Questions</h4><ul><li><b>Sunil Narayanan:</b> Two Conquerors in a row? – Yes, within purse and category limits.</li><li><b>Vishnu N:</b> Change jersey sponsor after auction? – Committee to discuss and revert.</li></ul>
-      <h4>Points to refine in the rules and norms</h4><ul><li>Write the bid-timer rule into the auction rule book.</li><li>Clarify sponsor-change timing in the franchise norms.</li></ul>`; b.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
-})();
+document.getElementById('reset').onclick = () => {
+  [localStorage, sessionStorage].forEach(s => { for (let i = s.length - 1; i >= 0; i--) { const k = s.key(i); if (k && k.indexOf('kdemo:') === 0) s.removeItem(k); } });
+  alert('Practice data cleared – everything starts fresh.');
+};
 </script>
 </body>
 </html>
