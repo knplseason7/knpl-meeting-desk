@@ -355,7 +355,7 @@
   let timerT = null, pulseT = null, scene = 'welcome', remoteAtt = [], hands = [], lastHandsN = 0, applied = 0;
   function openLive(id) {
     if (KRoom.inCall && roomMid && roomMid !== id) { KRoom.leave(); roomMid = null; }
-    cur = id; const m = mt(id); if (!m.startedAt || m.date !== today()) m.startedAt = Date.now(); m.current = m.current || 0; Store.save();
+    cur = id; const m = mt(id); if (!m.startedAt || m.date !== today()) { m.startedAt = Date.now(); delete m.endedAt; } m.current = m.current || 0; Store.save();
     show('live'); pushLive(); sceneAt = 0; sceneOwner = ''; sendScene('welcome', !!PT);
     const fm = fixedMod();
     if (fm && !PT && Store.conn.url) { if (m.moderator !== fm.name) { m.moderator = fm.name; Store.save(); }
@@ -367,7 +367,7 @@
     if (!m) return;
     $('lcHeading').textContent = [m.heading, m.type].filter(Boolean).join(' · '); $('lcTitle').textContent = m.title; $('lcWhen').textContent = `${fmtD(m.date)} · ${fmtT(m.time)} · ${m.dur} min · you are the ${meRole()}`;
     renderAgenda(); renderPoll(); renderQuiz(); renderAtt(); renderHands(); renderTopics(); roomUi();
-    clearInterval(timerT); timerT = setInterval(() => { const s = Math.max(0, Math.floor((Date.now() - (m.startedAt || Date.now())) / 1000)); $('lcTimer').textContent = `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; }, 1000);
+    clearInterval(timerT); const tick = () => { const s = Math.max(0, Math.floor(((m.endedAt || Date.now()) - (m.startedAt || Date.now())) / 1000)); $('lcTimer').textContent = `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; $('lcTimer').title = m.endedAt ? 'Meeting ended – total duration' : 'Time since the meeting started'; if (m.endedAt) clearInterval(timerT); }; timerT = setInterval(tick, 1000); tick();
     clearInterval(pulseT); pulseT = setInterval(pulse, 3000); pulse();
     document.querySelectorAll('#sceneBar button').forEach(b => b.classList.toggle('active', b.dataset.scene === scene));
   }
@@ -559,6 +559,7 @@
   };
   $('lcRoomJoin').onclick = async () => {
     const m = mt(cur); if (!m) return;
+    if (m.endedAt) { delete m.endedAt; Store.save(); renderLive(); } // rejoining an ended meeting: the clock runs again
     if (!Store.conn.url) { $('lcRoomMsg').textContent = 'Connect the backend first (Settings).'; return; }
     if (KRoom.inCall) await KRoom.leave();
     $('lcRoomJoin').disabled = true; $('lcRoomMsg').style.color = '#b8c6de'; $('lcRoomMsg').textContent = 'Opening the meeting room…';
@@ -573,7 +574,7 @@
         onLock: on => { const mm = mt(cur); mm.micLock = on; Store.save(); pushLive({ micLock: on }); },
         onChat: PT ? null : msg => chatQ.push({ name: msg.name, text: msg.text, at: msg.at || Date.now() }),
         onLower: uid => { const r = remoteAtt.find(x => x.contactId === String(uid)); if (r && hands.some(h => h.dev === r.dev)) handSet(r.dev, 'done'); },
-        onEnd: PT ? null : async () => { KRec.stop(); try { await Store.call('roomEject', { meetingId: cur }); } catch (e) {} sendScene('thanks'); toast('📞 Call ended for everyone. Next: 📄 Minutes.', 5000); },
+        onEnd: PT ? null : async () => { KRec.stop(); { const me = mt(cur); if (me) { me.endedAt = Date.now(); Store.save(); renderLive(); } } try { await Store.call('roomEject', { meetingId: cur }); } catch (e) {} sendScene('thanks'); toast('📞 Call ended for everyone. Next: 📄 Minutes.', 5000); },
         onLeft: why => { KRec.stop(); roomMid = null; roomUi(); $('lcRoomJoin').textContent = '▶ Rejoin'; if (why === 'error') { $('lcRoomMsg').style.color = ''; $('lcRoomMsg').textContent = 'The call was disconnected. Tap Rejoin.'; } } });
       roomUi(); await KRoom.join(pass); $('lcRoomMsg').textContent = ''; KRoom.setLock(!!m.micLock);
       $('lcRoom').scrollIntoView({ behavior: 'smooth', block: 'start' });
