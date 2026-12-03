@@ -45,7 +45,7 @@ const Store = (() => {
     if (!conn.url) throw new Error('Google Sheet is not connected (Settings).');
     const head = { action, key: conn.key, code: conn.code || '', ptok: conn.ptok || '', az: canZ ? 1 : 0 };
     let body = JSON.stringify(Object.assign({}, head, payload));
-    if (canZ && zOK && body.length > 3000 && !/upload/i.test(action)) { try { body = JSON.stringify(Object.assign(head, { z: await gz(JSON.stringify(payload)) })); } catch (e) {} }
+    if (canZ && zOK && body.length > 3000 && !/upload|^rec/i.test(action)) { try { body = JSON.stringify(Object.assign(head, { z: await gz(JSON.stringify(payload)) })); } catch (e) {} }
     const res = await fetch(conn.url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // simple request: no CORS preflight

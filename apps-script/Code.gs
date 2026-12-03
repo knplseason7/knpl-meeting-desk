@@ -17,6 +17,7 @@ const SHEETS = {
   Votes: ['meetingId', 'pollId', 'option', 'name', 'deviceId', 'time'],
   Questions: ['meetingId', 'id', 'time', 'contactId', 'name', 'team', 'text', 'status', 'answer'],
   Transcript: ['meetingId', 'time', 'name', 'lang', 'text', 'english'],
+  Recordings: ['meetingId', 'part', 'name', 'fileId', 'link', 'sizeMB', 'minutes', 'time', 'kind'],
   QuizAnswers: ['meetingId', 'quizId', 'deviceId', 'contactId', 'name', 'answers', 'score', 'total', 'time']
 };
 
@@ -42,10 +43,10 @@ function setup() {
 function doGet() { return ContentService.createTextOutput('KNPL Meeting Desk backend is running.'); }
 
 /* presenters sign in with a code and may only use these */
-const CODE_OK = ['mailInvite', 'questions', 'qUpdate', 'chatLog', 'summary', 'roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'ping', 'load', 'save', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'ask', 'mom', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide', 'codeMe', 'presenterSet'];
+const CODE_OK = ['recStart', 'recChunk', 'recList', 'mailInvite', 'questions', 'qUpdate', 'chatLog', 'summary', 'roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'ping', 'load', 'save', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'ask', 'mom', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide', 'codeMe', 'presenterSet'];
 /* the presenter the moderator picks gets a one-meeting pass (no code needed) */
 const PT_OK = ['questions', 'qUpdate', 'roomPresenter', 'approve', 'ping', 'load', 'saveMeeting', 'live', 'pulse', 'checkins', 'results', 'upload', 'ask', 'contacts', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'ptMe'];
-const PRESENTER = ['mailInvite', 'questions', 'qUpdate', 'chatLog', 'summary', 'roomPresenter', 'roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'codes', 'codeSave', 'codeMe', 'presenterSet', 'saveMeeting', 'ptMe', 'ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
+const PRESENTER = ['recStart', 'recChunk', 'recList', 'mailInvite', 'questions', 'qUpdate', 'chatLog', 'summary', 'roomPresenter', 'roomAdmin', 'roomEject', 'dailyKeySet', 'modCheckin', 'approve', 'codes', 'codeSave', 'codeMe', 'presenterSet', 'saveMeeting', 'ptMe', 'ping', 'load', 'save', 'live', 'pulse', 'checkins', 'results', 'createMeet', 'upload', 'kb', 'kbUpload', 'kbRemove', 'ask', 'mom',
   'logAdd', 'syncPhotos', 'contacts', 'contactsSave', 'contactDelete', 'handSet', 'quizOpen', 'quizClose', 'quizResults', 'quizGen', 'explain', 'guide'];
 function doPost(e) {
   let req = {};
@@ -74,6 +75,9 @@ function doPost(e) {
       chatLog: () => { (req.lines || []).slice(0, 200).forEach(l => appendTo('Transcript', [req.meetingId, new Date(l.at || Date.now()), String(l.name || '').slice(0, 80), 'chat', String(l.text || '').slice(0, 500), ''])); return {}; },
       askQ: () => askQ(req),
       mailInvite: () => mailInvite(req),
+      recStart: () => recStart(req),
+      recChunk: () => recChunk(req),
+      recList: () => ({ list: rows('Recordings').filter(r => r[0] === req.meetingId).map(r => ({ part: r[1], name: r[2], link: r[4], sizeMB: r[5], minutes: r[6] })) }),
       roomEject: () => roomEject(req),
       dailyKeySet: () => dailyKeySet(req),
       codes: () => ({ list: codeList() }),
@@ -670,6 +674,44 @@ function upload(req) {
   const f = folder.createFile(Utilities.newBlob(Utilities.base64Decode(req.b64), req.mime || 'application/pdf', req.name || 'document.pdf'));
   f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   return { url: f.getUrl(), id: f.getId() };
+}
+/* ---------- meeting recordings (admin only) ----------
+   The admin's browser records the call in small compressed pieces (WebM: VP9 video at a low bit rate + Opus audio,
+   or audio only) and sends them here every few seconds; they go straight into one Drive file per part using a
+   resumable upload, so even a long session never has to be held in one request. A Break ends the part. */
+function recStart(req) {
+  const title = String(req.title || 'KNPL meeting').replace(/[\\/:*?"<>|]/g, '').slice(0, 60);
+  const folder = folderByName(title, folderByName('Recordings', folderByName(FILES_FOLDER)));
+  const mime = /^audio\//.test(req.mime) ? 'audio/webm' : 'video/webm';
+  const name = `${title} – Part ${Number(req.part) || 1} – ${Utilities.formatDate(new Date(), 'Asia/Kolkata', 'dd MMM yyyy, hh.mm a')}.webm`;
+  const r = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,webViewLink,size', {
+    method: 'post', contentType: 'application/json; charset=UTF-8', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Upload-Content-Type': mime },
+    payload: JSON.stringify({ name, parents: [folder.getId()], mimeType: mime, description: 'KNPL Meeting Desk recording' })
+  });
+  const uri = r.getHeaders().Location || r.getHeaders().location;
+  if (r.getResponseCode() !== 200 || !uri) throw new Error('Drive did not start the recording upload (' + r.getResponseCode() + ').');
+  const upId = Utilities.getUuid().replace(/-/g, '');
+  cput('rec_' + upId, { uri, off: 0, name, mid: req.meetingId || '', part: Number(req.part) || 1, kind: mime.split('/')[0], t0: Date.now() }, 21600);
+  return { upId, name };
+}
+function recChunk(req) {
+  const st = cget('rec_' + req.upId); if (!st) throw new Error('This recording part has expired – start recording again.');
+  const bytes = req.b64 ? Utilities.base64Decode(req.b64) : [];
+  if (Number(req.off) !== st.off) { if (Number(req.off) < st.off) return { off: st.off }; throw new Error('Recording pieces out of order.'); }
+  const end = st.off + bytes.length, total = req.final ? String(end) : '*';
+  const range = bytes.length ? `bytes ${st.off}-${end - 1}/${total}` : `bytes */${total}`;
+  const o = { method: 'put', muteHttpExceptions: true, headers: { 'Content-Range': range } };
+  if (bytes.length) { o.payload = bytes; o.contentType = st.kind === 'audio' ? 'audio/webm' : 'video/webm'; }
+  const r = UrlFetchApp.fetch(st.uri, o), code = r.getResponseCode();
+  if (code === 308) { const m = String(r.getHeaders().Range || r.getHeaders().range || '').match(/-(\d+)$/); st.off = m ? Number(m[1]) + 1 : end; cput('rec_' + req.upId, st, 21600); return { off: st.off }; }
+  if (code === 200 || code === 201) {
+    const f = JSON.parse(r.getContentText()); cache().remove('rec_' + req.upId);
+    const mb = Math.round(end / 104857.6) / 10, mins = Math.max(1, Math.round((Date.now() - st.t0) / 60000));
+    appendTo('Recordings', [st.mid, st.part, st.name, f.id, f.webViewLink || '', mb, mins, new Date(), st.kind]);
+    return { done: true, link: f.webViewLink || ('https://drive.google.com/file/d/' + f.id + '/view'), sizeMB: mb, name: st.name };
+  }
+  throw new Error('Drive upload failed (' + code + '). ' + r.getContentText().slice(0, 120));
 }
 function createMeet(req) {
   const [h, m] = String(req.time || '20:00').split(':').map(Number); const end = h * 60 + m + (Number(req.dur) || 60); const p2 = n => ('0' + n).slice(-2);

@@ -434,7 +434,7 @@
   function adoptRemote(m, L) {
     const sBy = L && L.scene && (L.scene.by || L.by);
     if (sBy && sBy !== myId && L.scene.name && (L.scene.at || 0) > sceneAt) {
-      sceneAt = L.scene.at; sceneOwner = sBy; scene = L.scene.name;
+      sceneAt = L.scene.at; sceneOwner = sBy; scene = L.scene.name; recScene(scene);
       document.querySelectorAll('#sceneBar button').forEach(b => b.classList.toggle('active', b.dataset.scene === scene));
       if (chan) chan.postMessage({ type: 'scene', scene, data: L.scene.data || {}, at: L.scene.at });
     }
@@ -514,7 +514,49 @@
     if (PT && !roomUi._t) { roomUi._t = 1; $('lcRoomPre').querySelector('h3').textContent = '🎤 You are the presenter'; $('lcRoomPre').querySelector('p').innerHTML = 'Tap <b>Join now</b> to continue the meeting here. You get the meeting controls – <b>Admit</b>, <b>Mute</b>, <b>Mute all</b>, <b>Ask to unmute</b>, <b>Lower hand</b>, <b>Subtitles</b> – and every presenting tool below: slides on the Meeting Screen, whiteboard, poll, quiz and the rules assistant.'; $('lcRoomJoin').textContent = '▶ Join now as presenter'; }
     const inCall = !!roomMid && roomMid === cur;
     $('lcRoomPre').classList.toggle('hidden', inCall); $('lcRoomBox').classList.toggle('hidden', !inCall);
+    $('recBar').classList.toggle('hidden', !inCall || !!PT); // recording: admin only
   }
+  /* ---------- recording (admin only): compressed parts straight into Drive; ☕ Break closes a part ---------- */
+  const mmss = s => `${Math.floor(s / 60)}:${('0' + (s % 60)).slice(-2)}`;
+  function recUi(i) {
+    i = i || KRec.info(); const on = i.state !== 'off';
+    $('recBar').classList.toggle('on', i.state === 'rec'); $('recBar').classList.toggle('brk', i.state === 'paused');
+    $('recGoT').textContent = on ? 'Stop' : 'Record'; $('recGo').title = on ? 'Stop recording and save to Drive' : 'Record this meeting to Google Drive';
+    $('recMode').disabled = on;
+    $('recSt').innerHTML = i.state === 'rec' ? `<b class="rec-live">● REC</b> Part ${i.part} · ${mmss(i.secs)} · ${i.sentMB} MB in Drive${i.busy ? ' · saving…' : ''}`
+      : i.state === 'paused' ? `☕ <b>Break</b> – Part ${i.part} ${i.busy ? 'saving…' : 'saved'}. Recording restarts as Part ${i.part + 1} when you leave Break.`
+      : KRec.uploading ? 'Saving the last part to Drive…' : 'Saved to Drive in parts · ☕ <b>Break</b> saves the part';
+    $('recLinks').innerHTML = i.saved.map(x => `<a href="${esc(x.link)}" target="_blank" rel="noopener" title="${esc(x.name)}">▶ Part ${x.part} <small>${x.sizeMB} MB</small></a>`).join('');
+  }
+  setInterval(() => { if (KRec.state !== 'off' || KRec.uploading) recUi(); }, 1000);
+  /* ☕ Break (from this console or the presenter's) closes the part; leaving Break starts the next one */
+  function recScene(name) {
+    if (PT || KRec.state === 'off') return;
+    if (name === 'break' && KRec.state === 'rec') { KRec.pause(); toast('☕ Break – this recording part is being saved to Drive.', 4000); }
+    else if (name !== 'break' && KRec.state === 'paused') KRec.resume().then(() => toast('⏺ Recording again – new part started.', 3000)).catch(e => toast(e.message));
+  }
+  /* what the intro card of each part shows */
+  function recIntro() {
+    const m = mt(cur) || {}, mod = modInfo(m), fm = fixedMod();
+    return { series: m.heading || S().settings.heading || 'KNPL-7 Playbook Series', title: m.title || 'KNPL Meeting', subtitle: m.subheading || m.type || '',
+      date: fmtD(m.date) || new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }),
+      time: fmtT(m.time), presenter: (curPresenter && curPresenter.name) || m.presenter || '', host: (mod && mod.name) || (fm && fm.name) || (ME && ME.name) || '',
+      agenda: (m.agenda || []).map(a => a.t).filter(Boolean), people: attPeople().map(p => ({ name: p.name || '', team: p.team || '' })) };
+  }
+  $('recGo').onclick = async () => {
+    if (KRec.state !== 'off') { if (confirm('Stop recording? The current part will be saved to Drive.')) { KRec.stop(); toast('⏹ Recording stopped – saving the last part to Drive…', 4000); } return; }
+    const m = mt(cur); if (!m || !KRoom.inCall) { toast('Join the call first.'); return; }
+    const mode = $('recMode').value;
+    if (mode === 'video') toast('Choose the window to record – e.g. the Meeting Screen window or this tab – and press Share.', 6000);
+    try {
+      await KRec.start({ mode, meetingId: cur, title: m.title || 'KNPL meeting', tracks: () => KRoom.audioTracks(), api: (a, d) => Store.call(a, d), onState: recUi, intro: recIntro, onEndedByBrowser: () => toast('⏹ Screen sharing stopped – recording saved to Drive.', 5000),
+        onSaved: r => toast(`✅ ${r.name.split(' – ').slice(1, 2).join('')} saved to Drive (${r.sizeMB} MB)`, 5000),
+        onError: (e, dl) => { toast('⚠️ Could not save a recording part to Drive: ' + e.message, 8000); if (confirm('The recording part could not be saved to Drive. Download it to this computer instead?')) dl(); } });
+      if (scene === 'break') KRec.pause();
+      toast('⏺ Recording started. Tap ☕ Break to save a part; Stop when the meeting ends.', 5000);
+    } catch (e) { KRec.stop(); toast(e.name === 'NotAllowedError' ? 'Recording cancelled.' : e.message, 6000); }
+    recUi();
+  };
   $('lcRoomJoin').onclick = async () => {
     const m = mt(cur); if (!m) return;
     if (!Store.conn.url) { $('lcRoomMsg').textContent = 'Connect the backend first (Settings).'; return; }
@@ -531,14 +573,14 @@
         onLock: on => { const mm = mt(cur); mm.micLock = on; Store.save(); pushLive({ micLock: on }); },
         onChat: PT ? null : msg => chatQ.push({ name: msg.name, text: msg.text, at: msg.at || Date.now() }),
         onLower: uid => { const r = remoteAtt.find(x => x.contactId === String(uid)); if (r && hands.some(h => h.dev === r.dev)) handSet(r.dev, 'done'); },
-        onEnd: PT ? null : async () => { try { await Store.call('roomEject', { meetingId: cur }); } catch (e) {} sendScene('thanks'); toast('📞 Call ended for everyone. Next: 📄 Minutes.', 5000); },
-        onLeft: why => { roomMid = null; roomUi(); $('lcRoomJoin').textContent = '▶ Rejoin'; if (why === 'error') { $('lcRoomMsg').style.color = ''; $('lcRoomMsg').textContent = 'The call was disconnected. Tap Rejoin.'; } } });
+        onEnd: PT ? null : async () => { KRec.stop(); try { await Store.call('roomEject', { meetingId: cur }); } catch (e) {} sendScene('thanks'); toast('📞 Call ended for everyone. Next: 📄 Minutes.', 5000); },
+        onLeft: why => { KRec.stop(); roomMid = null; roomUi(); $('lcRoomJoin').textContent = '▶ Rejoin'; if (why === 'error') { $('lcRoomMsg').style.color = ''; $('lcRoomMsg').textContent = 'The call was disconnected. Tap Rejoin.'; } } });
       roomUi(); await KRoom.join(pass); $('lcRoomMsg').textContent = ''; KRoom.setLock(!!m.micLock);
       $('lcRoom').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) { roomMid = null; roomUi(); $('lcRoomMsg').style.color = ''; $('lcRoomMsg').textContent = e.message; }
     $('lcRoomJoin').disabled = false;
   };
-  window.addEventListener('beforeunload', e => { if (KRoom.inCall) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', e => { if (KRoom.inCall || KRec.uploading) { e.preventDefault(); e.returnValue = ''; } });
   $('lcCheckinWa').onclick = () => openShare(mt(cur), 'checkin');
   $('sceneBar').onclick = e => { const b = e.target.closest('button[data-scene]'); if (b) sendScene(b.dataset.scene); };
   if (chan) chan.onmessage = e => { if (e.data && e.data.type === 'hello') sendScene(scene, true); };
@@ -561,6 +603,7 @@
   function sendScene(name, quiet) {
     if (quiet && sceneOwner && sceneOwner !== myId) return; // the other console is driving the screen
     scene = name;
+    if (!quiet) recScene(name);
     document.querySelectorAll('#sceneBar button').forEach(b => b.classList.toggle('active', b.dataset.scene === name));
     const data = sceneData(name), msg = { type: 'scene', scene: name, data, at: quiet && sceneAt && name === scene ? sceneAt : Date.now() };
     try { localStorage.setItem('knpl.md.scene', JSON.stringify(msg)); } catch (e) {}

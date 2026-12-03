@@ -349,6 +349,8 @@ window.KRoom = (() => {
     byUser: (uid, a) => { if (!call) return false; const p = others().find(x => String(x.user_id) === String(uid)); if (!p) return false; personAct(a, p.session_id); return true; },
     askUnmute: h => { allowed = true; askUnmute(h); }, banner, hideBanner,
     setLock: on => setLock(on), get locked() { return locked; },
-    count: () => call ? Object.keys(call.participants()).length : 0
+    count: () => call ? Object.keys(call.participants()).length : 0,
+    /* every voice in the call (mine included) – for the admin's recording */
+    audioTracks: () => call ? Object.values(call.participants()).flatMap(p => ['audio', 'screenAudio'].map(k => track(p, k))).filter(Boolean) : []
   };
 })();
