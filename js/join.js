@@ -4,7 +4,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const toast = (m, ms = 3000) => { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); };
   const first = n => String(n || '').trim().split(/\s+/)[0] || '';
-  const P = new URLSearchParams(location.search), mid = P.get('m') || '', cParam = P.get('c') || '';
+  const P = new URLSearchParams(location.search), mid = P.get('m') || '', cParam = ''; // personal links are retired – one common link, everyone identifies with mail ID + last 4 digits
   if (P.get('b')) try { localStorage.setItem('knpl.md.backend', P.get('b')); } catch (e) {}
   const BACKEND = window.TD_BACKEND || P.get('b') || localStorage.getItem('knpl.md.backend') || '';
   let dev = localStorage.getItem('knpl.md.dev'); if (!dev) { dev = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('knpl.md.dev', dev); }
@@ -44,6 +44,7 @@
     const fn = String(c.name || '').split(' ')[0];
     $('jOwnWarn').innerHTML = cParam ? `⚠️ This is <b>${esc(c.name)}</b>'s personal link. If you are not ${esc(fn)}, tap <b>Not me</b> below and enter your own mail ID – otherwise your attendance and questions will go in ${esc(fn)}'s name.<br><span class="ml">ഇത് ${esc(c.name)} ന്റെ ലിങ്ക് ആണ്. നിങ്ങൾ ${esc(fn)} അല്ലെങ്കിൽ <b>Not me</b> അമർത്തി നിങ്ങളുടെ മെയിൽ ഐഡി നൽകുക.</span>` : '';
     $('jOwnWarn').classList.toggle('hidden', !cParam);
+    const known = who && who.vk && who.id === c.id; $('jPinL').classList.toggle('hidden', !!known); $('fPin').value = '';
     step('jConfirm');
   }
   const sameMail = (masked, typed) => { const m = String(masked || '').toLowerCase(), t = String(typed || '').toLowerCase(); return m === t || (m[0] === t[0] && m.split('@')[1] === t.split('@')[1]); };
@@ -64,6 +65,8 @@
   $('jNotMe').onclick = () => { found = null; who = null; localStorage.removeItem('knpl.md.who'); $('fEmail').value = ''; step('jMailStep'); };
   $('jAsk').onclick = async () => {
     const p = { contactId: found.id };
+    if (!$('jPinL').classList.contains('hidden')) { const pin = $('fPin').value.replace(/\D/g, ''); if (pin.length !== 4) { $('fErr').textContent = 'Please enter the last 4 digits of your WhatsApp number. · WhatsApp നമ്പറിന്റെ അവസാന 4 അക്കങ്ങൾ നൽകുക.'; return; } p.last4 = pin; }
+    else if (who && who.vk) p.vk = who.vk;
     if (!$('jCMail').classList.contains('hidden')) { const e = $('fEmail2').value.trim().toLowerCase(); if (!okMail(e)) { $('fErr').textContent = 'Please enter a valid mail ID. · ശരിയായ മെയിൽ ഐഡി നൽകുക.'; return; } newMail = e; }
     if (!$('fAckL').classList.contains('hidden') && !$('fAck').checked) { $('fErr').textContent = 'Please tick the confirmation. · ഉറപ്പ് ടിക്ക് ചെയ്യുക.'; return; }
     if (newMail) { p.email = newMail; p.ack = true; }
@@ -80,10 +83,12 @@
   async function doCheckin(payload) {
     try {
       const o = await api('checkin', payload);
+      if (o.needPin) { showConfirm(o.contact, newMail); $('jPinL').classList.remove('hidden'); $('fErr').textContent = 'Please enter the last 4 digits of your WhatsApp number. · WhatsApp നമ്പറിന്റെ അവസാന 4 അക്കങ്ങൾ നൽകുക.'; return; }
       if (o.needMail) { showConfirm(o.contact, ''); $('fErr').textContent = 'Please add your mail ID once. · ഒരിക്കൽ മെയിൽ ഐഡി ചേർക്കുക.'; return; }
       gesture = true;
-      me = Object.assign({}, o.contact, { status: o.status, mail: payload.email || (who && who.mail) || o.contact.email }); store(meKey, me);
-      who = { id: me.id, name: me.name, role: me.role, team: me.team, photo: me.photo, email: me.email, emailAck: true, mail: me.mail }; store('knpl.md.who', who);
+      const vk = o.vk || (who && who.vk) || '';
+      me = Object.assign({}, o.contact, { status: o.status, vk, mail: payload.email || (who && who.mail) || o.contact.email }); store(meKey, me);
+      who = { vk, id: me.id, name: me.name, role: me.role, team: me.team, photo: me.photo, email: me.email, emailAck: true, mail: me.mail }; store('knpl.md.who', who);
       showDone(); if (navigator.vibrate) navigator.vibrate(60); refresh();
     } catch (e) { $('fErr').textContent = e.message; }
   }
@@ -96,7 +101,7 @@
   /* the presenter moves to the presenter console in this same tab (the meeting goes with them) */
   $('jPresGo').onclick = async e => { e.preventDefault(); const h = $('jPresGo').href; if (KRoom.inCall) await KRoom.leave(); try { sessionStorage.setItem('knpl.md.back', location.href); } catch (err) {} location.href = h; };
   $('jJoin').onclick = () => { gesture = true; if (pass) enterRoom(pass); };
-  $('jAgain').onclick = async () => { gesture = true; try { const o = await api('checkin', { contactId: me.id, again: true }); me.status = o.status; refresh(); } catch (e) { toast(e.message, 4000); } };
+  $('jAgain').onclick = async () => { gesture = true; try { const o = await api('checkin', { contactId: me.id, vk: me.vk || (who && who.vk), again: true }); me.status = o.status; refresh(); } catch (e) { toast(e.message, 4000); } };
 
   /* ---------- the meeting room ---------- */
   let roster = {}, entering = false, roomErr = 0;
@@ -146,7 +151,7 @@
       const my = o.me || {};
       if (me) {
         let st = my.status === 'none' ? 'waiting' : my.status || me.status || 'waiting';
-        if (my.status === 'none') api('checkin', { contactId: me.id }).catch(() => {});
+        if (my.status === 'none') api('checkin', { contactId: me.id, vk: me.vk || (who && who.vk) }).catch(() => {});
         if (my.room) { pass = my.room; roomErr = 0; }
         if (s.ended) { if (KRoom.inCall) { await KRoom.leave(); exitRoom(); } st = 'ended'; }
         else if (st === 'removed' || st === 'denied') { if (KRoom.inCall) { await KRoom.leave(); exitRoom(); } }

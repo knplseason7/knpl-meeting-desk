@@ -181,6 +181,7 @@ Members join KNPL meetings only with their registered mail ID. Questions are typ
     LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }) },
     Utilities: { DigestAlgorithm: { MD5: 'md5', SHA_256: 'sha' }, Charset: { UTF_8: 'utf8' },
       computeDigest: (a, s) => { let h1 = 0x811c9dc5, h2 = 0x1234567; const t = typeof s === 'string' ? s : b64(s); for (let i = 0; i < t.length; i++) { h1 = Math.imul(h1 ^ t.charCodeAt(i), 16777619); h2 = Math.imul(h2 + t.charCodeAt(i), 2654435761); } const o = []; for (let i = 0; i < 16; i++) o.push(((i % 2 ? h1 : h2) >>> ((i % 4) * 8)) & 255); return o; },
+      computeHmacSha256Signature: (v, k) => (() => { const t = String(k) + '#' + String(v); let h = 0x811c9dc5; const out = []; for (let r = 0; r < 32; r++) { for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i) ^ r, 16777619); out.push(h & 255); } return out; })(),
       base64Encode: b64, base64EncodeWebSafe: b => b64(b).replace(/\+/g, '-').replace(/\//g, '_'), base64Decode: unb64, base64DecodeWebSafe: unb64,
       getUuid: () => (crypto.randomUUID ? crypto.randomUUID() : 'x' + Date.now() + Math.random().toString(16).slice(2)),
       newBlob: blob, gzip: b => blob(b.getBytes(), 'application/x-gzip'), ungzip: b => blob(b.getBytes(), 'text/plain'), sleep() {}, formatDate: fmt, formatString: (f, ...a) => { let i = 0; return f.replace(/%s|%d/g, () => a[i++]); } },

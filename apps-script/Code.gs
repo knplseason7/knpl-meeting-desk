@@ -469,6 +469,12 @@ function syncPhotos() {
 function checkin(req) {
   if (!getLive(req.meetingId) && !meetingExists(req.meetingId)) throw new Error('Meeting not found. Please use the link from the KNPL group.');
   let c = findContact(req.contactId, req.phone, req.contactId || req.phone ? '' : req.email);
+  // one common link: the member proves it is really them with the last 4 digits of their WhatsApp number
+  // (once per device – after that the device keeps a small key)
+  if (c && !req.phone) {
+    const ok = (req.vk && req.vk === vkOf(c.id, req.deviceId)) || (String(req.last4 || '').replace(/\D/g, '').length === 4 && digits(c.whatsapp).slice(-4) === String(req.last4).replace(/\D/g, ''));
+    if (!ok) { if (req.last4) throw new Error('These are not the last 4 digits of your registered WhatsApp number. · രജിസ്റ്റർ ചെയ്ത WhatsApp നമ്പറിന്റെ അവസാന 4 അക്കങ്ങൾ ശരിയല്ല.'); return { needPin: true, contact: pub(c) }; }
+  }
   if (!c && req.phone) throw new Error('This number is not in the KNPL meeting directory. Only franchise owners, committee members, drafted players and approved team meeting attendees can join. Please contact your franchise owner.');
   if (!c) {
     if (!req.phone) throw new Error('This mail ID is not registered yet. Please enter your WhatsApp number once.');
@@ -514,7 +520,11 @@ function checkin(req) {
   });
   cput('st_' + req.meetingId + '_' + req.deviceId, status); bustCk(req.meetingId);
   cput('who_' + req.meetingId + '_' + req.deviceId, { id: c.id, name: c.name, team: c.team || '' }, 21600); // so typed questions always carry the name
-  return { contact: pub(c), status };
+  return { contact: pub(c), status, vk: vkOf(c.id, req.deviceId) };
+}
+function vkOf(cid, dev) {
+  const k = PropertiesService.getScriptProperties().getProperty('SECRET_KEY') || 'knpl';
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(String(cid) + '|' + String(dev || ''), k)).slice(0, 22);
 }
 /* people already in the KNPL directory with a confirmed mail ID go straight in (no waiting) – the admin can switch this off per meeting */
 function autoAdmit(mid, c) {
@@ -541,7 +551,7 @@ function mailInvite(req) {
     const c = by[id]; if (!c) return;
     if (!c.email || !c.emailAck) { noMail.push(c.name); return; }
     if (sent.length >= left) { over.push(c.name); return; }
-    const first = String(c.name || '').trim().split(/\s+/)[0] || 'member', link = String(req.base || '') + '&c=' + encodeURIComponent(c.id);
+    const first = String(c.name || '').trim().split(/\s+/)[0] || 'member', link = String(req.base || ''); // one common link for everyone
     const text = String(req.text || '').replace(/\{name\}/g, first).replace(/\{link\}/g, link);
     try { MailApp.sendEmail({ to: c.email, subject: String(req.subject || 'KNPL meeting').slice(0, 200), body: text, htmlBody: html(text, link), name: 'KNPL Meetings' }); sent.push(c.id); }
     catch (e) { over.push(c.name); }

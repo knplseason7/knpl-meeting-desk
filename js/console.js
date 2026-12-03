@@ -13,7 +13,7 @@
   const digits = s => String(s || '').replace(/\D/g, '');
   const last10 = s => digits(s).slice(-10);
   const base = () => location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
-  const joinUrl = (m, c) => base() + 'join.html?m=' + encodeURIComponent(m.id) + (c ? '&c=' + encodeURIComponent(c) : '');
+  const joinUrl = m => base() + 'join.html?m=' + encodeURIComponent(m.id); // one common link for everyone
   const ROLES = window.KNPL_ROLES, ICON = window.KNPL_ROLE_ICON || {};
   const initials = n => String(n || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   const driveThumb = u => { const m = String(u || '').match(/[-\w]{25,}/); return m ? 'https://lh3.googleusercontent.com/d/' + m[0] + '=w200' : ''; };
