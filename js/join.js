@@ -324,9 +324,9 @@
     document.querySelectorAll('.j-card').forEach(x => x.classList.add('hidden'));
     let c = $('jClosed'); if (!c) { c = document.createElement('section'); c.id = 'jClosed'; c.className = 'card j-card j-closed'; $('jIdent').parentNode.insertBefore(c, $('jIdent')); }
     c.classList.remove('hidden');
-    c.innerHTML = `<div class="j-closed-ic">🔒</div><h2>This meeting link is closed</h2>
-      <p>${label ? `This link was for <b>${esc(label)}</b>, which is over. ` : ''}Please use the <b>latest meeting link</b> shared in the KNPL WhatsApp group.</p>
-      <p class="ml">ഈ ലിങ്ക് ${label ? esc(label) + ' ന്റേതാണ്, അത് കഴിഞ്ഞു. ' : 'ഇപ്പോൾ ഉപയോഗത്തിലില്ല. '}KNPL WhatsApp ഗ്രൂപ്പിൽ പങ്കുവെച്ച <b>പുതിയ മീറ്റിംഗ് ലിങ്ക്</b> ഉപയോഗിക്കുക.</p>`;
+    c.innerHTML = `<div class="j-closed-ic">🔒</div><h2>This meeting link is closed.</h2>
+      <p>${label ? `This link was for <b>${esc(label)}</b>, which is over. ` : ''}Please use the <b>latest meeting link</b> shared in the KNPL group / Check your mail.</p>
+      <p class="ml">ഈ ലിങ്ക് ${label ? esc(label) + ' ന്റേതാണ്, അത് കഴിഞ്ഞു. ' : 'ഇപ്പോൾ ഉപയോഗത്തിലില്ല. '}KNPL ഗ്രൂപ്പിൽ പങ്കുവെച്ച / മെയിലിൽ വന്ന <b>പുതിയ മീറ്റിംഗ് ലിങ്ക്</b> ഉപയോഗിക്കുക.</p>`;
   }
   let closedLabel = null;
   try { const cj = await (await fetch('closed.json?t=' + Date.now(), { cache: 'no-store' })).json(); if (cj && cj[mid]) closedLabel = cj[mid]; } catch (e) {}
