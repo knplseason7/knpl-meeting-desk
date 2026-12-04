@@ -1,5 +1,5 @@
 /* KNPL Meeting – members' page: check in, raise hand, vote, quiz */
-(() => {
+(async () => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const toast = (m, ms = 3000) => { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); };
@@ -158,6 +158,7 @@
   /* ---------- live state ---------- */
   let last = null;
   async function refresh() {
+    if (closedNow) return;
     try {
       const o = await api('mstate'); const s = o.state;
       if (!s) { $('jWhen').textContent = 'Meeting not found. Please use the link from the KNPL group.'; return; }
@@ -171,6 +172,8 @@
         let st = my.status === 'none' ? 'waiting' : my.status || me.status || 'waiting';
         if (my.status === 'none') api('checkin', { contactId: me.id, vk: me.vk || (who && who.vk) }).catch(() => {});
         if (my.room) { pass = my.room; roomErr = 0; }
+        const todayIST = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+        if (s.date && s.date < todayIST && !KRoom.inCall) { inCallMark(false); showClosed((s.title || 'an earlier meeting') + ' · ' + s.date); return; }
         if (s.ended) { inCallMark(false); if (KRoom.inCall) { await KRoom.leave(); exitRoom(); } st = 'ended'; }
         else if (st === 'removed' || st === 'denied') { inCallMark(false); if (KRoom.inCall) { await KRoom.leave(); exitRoom(); } }
         else if (st === 'approved') {
@@ -314,6 +317,20 @@
 
   /* ---------- start ---------- */
   if (!mid) { $('jWhen').textContent = 'This link is incomplete. Please use the link shared in the KNPL group.'; $('jIdent').classList.add('hidden'); return; }
+  /* old meeting links are closed: nobody can check in or join through them, they are pointed to today's link */
+  let closedNow = false;
+  function showClosed(label) {
+    closedNow = true;
+    document.querySelectorAll('.j-card').forEach(x => x.classList.add('hidden'));
+    let c = $('jClosed'); if (!c) { c = document.createElement('section'); c.id = 'jClosed'; c.className = 'card j-card j-closed'; $('jIdent').parentNode.insertBefore(c, $('jIdent')); }
+    c.classList.remove('hidden');
+    c.innerHTML = `<div class="j-closed-ic">🔒</div><h2>This meeting link is closed</h2>
+      <p>${label ? `This link was for <b>${esc(label)}</b>, which is over. ` : ''}Please use the <b>latest meeting link</b> shared in the KNPL WhatsApp group.</p>
+      <p class="ml">ഈ ലിങ്ക് ${label ? esc(label) + ' ന്റേതാണ്, അത് കഴിഞ്ഞു. ' : 'ഇപ്പോൾ ഉപയോഗത്തിലില്ല. '}KNPL WhatsApp ഗ്രൂപ്പിൽ പങ്കുവെച്ച <b>പുതിയ മീറ്റിംഗ് ലിങ്ക്</b> ഉപയോഗിക്കുക.</p>`;
+  }
+  let closedLabel = null;
+  try { const cj = await (await fetch('closed.json?t=' + Date.now(), { cache: 'no-store' })).json(); if (cj && cj[mid]) closedLabel = cj[mid]; } catch (e) {}
+  if (closedLabel != null) { inCallMark(false); showClosed(closedLabel); return; }
   if (me && !me.email && !me.mail) { me = null; localStorage.removeItem(meKey); }
   if (me) showDone();
   else if (cParam) { step(''); api('who', { c: cParam }).then(o => { if (o.found) showConfirm(o.contact, ''); else step('jMailStep'); }).catch(e => { step('jMailStep'); $('fErr').textContent = e.message; }); }

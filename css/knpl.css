@@ -464,3 +464,4 @@ body.ptmode #nav [data-view=meetings],body.ptmode #lcFinish,body.ptmode #lcGuide
 .badge.mod{background:#fff7e0;color:#7a5b14}.att-p.is-mod{background:#fffaf0;border-radius:10px;padding-left:6px}
 .btn.navy-b{background:#0b1f3a;color:#fff;border-color:#0b1f3a}
 .j-own{background:#fff4d6;border:1px solid #e3b341;border-radius:10px;padding:8px 10px;margin:8px 0;color:#5a3d00;text-align:left;line-height:1.4}
+.j-closed{text-align:center;padding:28px 20px}.j-closed .j-closed-ic{font-size:46px}.j-closed h2{margin:6px 0 10px}.j-closed p{line-height:1.5;margin:6px 0}
