@@ -1008,9 +1008,35 @@ function aiKey() { return PropertiesService.getScriptProperties().getProperty('G
 function aiModel() { return PropertiesService.getScriptProperties().getProperty('GEMINI_MODEL') || DEFAULT_MODEL; }
 /* Calls Gemini; if the model is busy ("high demand"), waits and retries, then falls back to other models */
 const FALLBACK_MODELS = ['gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+/* tolerant JSON reader for AI answers: strips fences, repairs trailing commas, raw line breaks inside strings and a cut-off tail */
+function parseLooseJson(txt) {
+  let t = String(txt || '').replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '').trim();
+  const a = t.indexOf('{'); if (a < 0) return null; t = t.slice(a);
+  const tries = [t, t.slice(0, t.lastIndexOf('}') + 1)];
+  for (let i = 0; i < tries.length; i++) {
+    let c = tries[i]; if (!c) continue;
+    try { return JSON.parse(c); } catch (e) {}
+    c = c.replace(/,\s*([}\]])/g, '$1');
+    let out = '', inStr = false, esc = false;
+    for (let k = 0; k < c.length; k++) { const ch = c[k];
+      if (inStr) { if (esc) { esc = false; out += ch; } else if (ch === '\\') { esc = true; out += ch; } else if (ch === '"') { inStr = false; out += ch; } else if (ch === '\n' || ch === '\r') out += ' '; else out += ch; }
+      else { if (ch === '"') inStr = true; out += ch; } }
+    try { return JSON.parse(out); } catch (e) {}
+    // cut-off answer: close an open string, then close brackets
+    let fix = out; if (inStr) fix += '"';
+    fix = fix.replace(/,\s*$/, '');
+    const st = []; inStr = false; esc = false;
+    for (let k = 0; k < fix.length; k++) { const ch = fix[k];
+      if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; }
+      else if (ch === '"') inStr = true; else if (ch === '{' || ch === '[') st.push(ch === '{' ? '}' : ']'); else if (ch === '}' || ch === ']') st.pop(); }
+    fix = fix.replace(/,\s*"[^"]*"\s*:\s*$/, '').replace(/,\s*$/, '') + st.reverse().join('');
+    try { return JSON.parse(fix); } catch (e) {}
+  }
+  return null;
+}
 function gemini(parts, asJson) {
   const key = aiKey(); if (!key) throw new Error('AI key missing: add GEMINI_API_KEY in Apps Script → Project Settings → Script properties.');
-  const body = { contents: [{ role: 'user', parts }] }; if (asJson) body.generationConfig = { responseMimeType: 'application/json' };
+  const body = { contents: [{ role: 'user', parts }] }; if (asJson) body.generationConfig = { responseMimeType: 'application/json', maxOutputTokens: 16384, temperature: 0.4 };
   const models = [aiModel()].concat(FALLBACK_MODELS.filter(m => m !== aiModel()));
   let lastErr = '';
   for (let mi = 0; mi < models.length; mi++) {
@@ -1020,7 +1046,10 @@ function gemini(parts, asJson) {
       if (code === 200) {
         const c = (j.candidates || [])[0]; const txt = c && c.content && (c.content.parts || []).map(p => p.text || '').join('');
         if (!txt) { lastErr = 'AI returned no text.'; break; }
-        return asJson ? JSON.parse(txt.replace(/^```json\s*|```\s*$/g, '')) : txt.replace(/^```(markdown)?\s*|```\s*$/g, '').trim();
+        if (!asJson) return txt.replace(/^```(markdown)?\s*|```\s*$/g, '').trim();
+        const parsed = parseLooseJson(txt);
+        if (parsed) return parsed;
+        lastErr = 'AI sent a malformed answer.'; if (attempt === 0) continue; break;   // retry once, then next model
       }
       lastErr = (j.error && j.error.message) || ('HTTP ' + code);
       const busy = code === 429 || code >= 500 || /demand|overload|unavailable|try again/i.test(lastErr);
