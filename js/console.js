@@ -455,7 +455,6 @@
   const FX = 'https://knplseason7.github.io/knpl7-fixture/';
   const openStage = (path, name, title) => { window.open(FX + path, name, 'width=1600,height=900'); toast('Press F on it for full screen. To show it to everyone: in the meeting room tap Present now → choose the "' + title + '" window.', 7000); };
   if ($('drawOpen')) $('drawOpen').onclick = () => openStage('draw.html', 'knpl-draw', 'KNPL-7 Pool Draw');
-  if ($('drawDemoOpen')) $('drawDemoOpen').onclick = () => openStage('draw.html?demo=1', 'knpl-draw-demo', 'KNPL-7 Pool Draw');
   if ($('stageOpen')) $('stageOpen').onclick = () => openStage('stage.html', 'knpl-ladder', 'KNPL-7 Dynamic Ladder');
   /* chat messages go into the meeting record (for the summary) */
   let chatQ = [];
