@@ -451,6 +451,11 @@
     setTimeout(() => sendScene(scene), 900);
     toast('To show it to everyone: in the meeting room tap Present now → choose the "KNPL Meeting Screen" window.', 7000);
   };
+  /* KNPL-7 pool draw stage (fixture site): its own window, shared with Present now */
+  if ($('drawOpen')) $('drawOpen').onclick = () => {
+    window.open('https://knplseason7.github.io/knpl7-fixture/draw.html', 'knpl-draw', 'width=1600,height=900');
+    toast('To show it to everyone: in the meeting room tap Present now → choose the "KNPL-7 Pool Draw" window.', 7000);
+  };
   /* chat messages go into the meeting record (for the summary) */
   let chatQ = [];
   setInterval(() => { if (!chatQ.length || !cur || PT || !Store.conn.url) return; const lines = chatQ.splice(0); Store.call('chatLog', { meetingId: cur, lines }).catch(() => { chatQ = lines.concat(chatQ); }); }, 15000);
