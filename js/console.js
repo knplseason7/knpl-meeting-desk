@@ -452,10 +452,11 @@
     toast('To show it to everyone: in the meeting room tap Present now → choose the "KNPL Meeting Screen" window.', 7000);
   };
   /* KNPL-7 pool draw stage (fixture site): its own window, shared with Present now */
-  if ($('drawOpen')) $('drawOpen').onclick = () => {
-    window.open('https://knplseason7.github.io/knpl7-fixture/draw.html', 'knpl-draw', 'width=1600,height=900');
-    toast('To show it to everyone: in the meeting room tap Present now → choose the "KNPL-7 Pool Draw" window.', 7000);
-  };
+  const FX = 'https://knplseason7.github.io/knpl7-fixture/';
+  const openStage = (path, name, title) => { window.open(FX + path, name, 'width=1600,height=900'); toast('Press F on it for full screen. To show it to everyone: in the meeting room tap Present now → choose the "' + title + '" window.', 7000); };
+  if ($('drawOpen')) $('drawOpen').onclick = () => openStage('draw.html', 'knpl-draw', 'KNPL-7 Pool Draw');
+  if ($('drawDemoOpen')) $('drawDemoOpen').onclick = () => openStage('draw.html?demo=1', 'knpl-draw-demo', 'KNPL-7 Pool Draw');
+  if ($('stageOpen')) $('stageOpen').onclick = () => openStage('stage.html', 'knpl-ladder', 'KNPL-7 Dynamic Ladder');
   /* chat messages go into the meeting record (for the summary) */
   let chatQ = [];
   setInterval(() => { if (!chatQ.length || !cur || PT || !Store.conn.url) return; const lines = chatQ.splice(0); Store.call('chatLog', { meetingId: cur, lines }).catch(() => { chatQ = lines.concat(chatQ); }); }, 15000);

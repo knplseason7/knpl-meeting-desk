@@ -138,23 +138,23 @@
             <button data-tab="poll">📊 Poll</button>
             <button data-tab="quiz">🧠 Quiz</button>
             <button data-tab="att">🧑‍🤝‍🧑 Present <b class="tab-n" id="waitN"></b><b class="tab-n soft" id="attN"></b></button>
-            <button data-tab="draw">🎡 Draw</button>
+            <button data-tab="draw">🎬 Screens</button>
           </div>
 
-          <!-- POOL DRAW (KNPL-7 fixture): opens the draw stage window to present -->
+          <!-- PRESENT SCREENS (KNPL-7 fixture): fit-to-screen stages that open in their own window -->
           <div class="card lc-panel tab-p" data-panel="draw">
-            <div class="card-h"><h3>🎡 KNPL-7 Pool Draw</h3></div>
-            <p class="muted small">Picker wheel for Pool A / Pool B, then the Day 3 ground lot. Each team is shown with its pool, number and match days.</p>
-            <button class="btn gold" id="drawOpen" style="width:100%;margin:8px 0">🎡 Open the draw stage</button>
+            <div class="card-h"><h3>🎬 Present: KNPL-7 screens</h3></div>
+            <p class="muted small">Each opens in its own window, sized to fit any screen. Press <b>F</b> (or ⛶ Full screen) on it to fill the screen.</p>
+            <button class="btn gold" id="stageOpen" style="width:100%;margin:8px 0 4px">🪜 Dynamic Ladder · Fixture Simulator</button>
+            <p class="muted small" style="margin:0 0 8px">Practice only. Space = next step · tap a team = pick the winner · ← = back.</p>
+            <button class="btn gold" id="drawDemoOpen" style="width:100%;margin:8px 0 4px">🎡 Picker wheel · rehearsal</button>
+            <p class="muted small" style="margin:0 0 8px">Pool lot + Day 3 ground lot to show how it works. Nothing is published.</p>
+            <button class="btn" id="drawOpen" style="width:100%;margin:8px 0 4px">🎡 Picker wheel · REAL pool draw</button>
+            <p class="muted small" style="margin:0 0 8px">The actual draw. Its last step publishes the pools to the fixture.</p>
             <ol class="small" style="margin:6px 0 10px 18px;line-height:1.6">
-              <li>Open the draw stage (it opens in its own window).</li>
-              <li>In the meeting room tap <b>Present now</b> → choose the <b>KNPL-7 Pool Draw</b> window.</li>
-              <li>Press <b>Space</b> (or SPIN) for each team; Space again for the next.</li>
-              <li>After 16 teams: shuffle the two cards, pick one for Pool A.</li>
-              <li>Download the Pool A / Pool B posters, then <b>Publish to fixture</b>.</li>
+              <li>Open the screen you want (it opens in its own window) and press <b>F</b>.</li>
+              <li>In the meeting room tap <b>Present now</b> → choose that window.</li>
             </ol>
-            <p class="muted small">After publishing, the Dynamic Ladder simulator shows only the final pools (no wheel) and the Day 3 grounds are fixed.</p>
-            <a class="btn sm" href="https://knplseason7.github.io/knpl7-fixture/#/sim" target="_blank" rel="noopener" style="margin-top:6px">▶ Open the Dynamic Ladder simulator</a>
           </div>
 
           <!-- QUESTIONS typed by members -->
