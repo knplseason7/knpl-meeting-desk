@@ -355,7 +355,7 @@
   let timerT = null, pulseT = null, scene = 'welcome', remoteAtt = [], hands = [], lastHandsN = 0, applied = 0;
   function openLive(id) {
     if (KRoom.inCall && roomMid && roomMid !== id) { KRoom.leave(); roomMid = null; }
-    cur = id; const m = mt(id); if (!m.startedAt || m.date !== today()) { m.startedAt = Date.now(); delete m.endedAt; } m.current = m.current || 0; Store.save();
+    cur = id; const m = mt(id); m.current = m.current || 0; Store.save(); // the clock starts only when the admin joins the meeting room
     show('live'); pushLive(); sceneAt = 0; sceneOwner = ''; sendScene('welcome', !!PT);
     const fm = fixedMod();
     if (fm && !PT && Store.conn.url) { if (m.moderator !== fm.name) { m.moderator = fm.name; Store.save(); }
@@ -367,7 +367,7 @@
     if (!m) return;
     $('lcHeading').textContent = [m.heading, m.type].filter(Boolean).join(' · '); $('lcTitle').textContent = m.title; $('lcWhen').textContent = `${fmtD(m.date)} · ${fmtT(m.time)} · ${m.dur} min · you are the ${meRole()}`;
     renderAgenda(); renderPoll(); renderQuiz(); renderAtt(); renderHands(); renderTopics(); roomUi(); $('lcControls').classList.toggle('hidden', !!PT);
-    clearInterval(timerT); const tick = () => { const s = Math.max(0, Math.floor(((m.endedAt || Date.now()) - (m.startedAt || Date.now())) / 1000)); $('lcTimer').textContent = `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; $('lcTimer').title = m.endedAt ? 'Meeting ended – total duration' : 'Time since the meeting started'; if (m.endedAt) clearInterval(timerT); }; timerT = setInterval(tick, 1000); tick();
+    clearInterval(timerT); const tick = () => { if (!m.clockOn && m.date === today() && !m.endedAt) { const at = new Date(m.date + 'T' + (m.time || '00:00') + ':00+05:30').getTime(), d = Math.floor((at - Date.now()) / 1000); $('lcTimer').textContent = d > 0 ? `−${d >= 3600 ? Math.floor(d / 3600) + ':' : ''}${pad(Math.floor(d % 3600 / 60))}:${pad(d % 60)}` : '00:00'; $('lcTimer').title = 'Not started – the clock starts when you join the meeting room'; return; } const s = Math.max(0, Math.floor(((m.endedAt || Date.now()) - (m.startedAt || Date.now())) / 1000)); $('lcTimer').textContent = `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; $('lcTimer').title = m.endedAt ? 'Meeting ended – total duration' : 'Time since the meeting started'; if (m.endedAt) clearInterval(timerT); }; timerT = setInterval(tick, 1000); tick();
     clearInterval(pulseT); pulseT = setInterval(pulse, 3000); pulse();
     document.querySelectorAll('#sceneBar button').forEach(b => b.classList.toggle('active', b.dataset.scene === scene));
   }
@@ -598,6 +598,7 @@
   $('lcControls').onclick = openControls;
   $('lcRoomJoin').onclick = async () => {
     const m = mt(cur); if (!m) return;
+    if (!m.clockOn && (!m.startedAt || m.date === today())) { m.startedAt = Date.now(); m.clockOn = true; delete m.endedAt; Store.save(); } // the meeting clock starts now
     if (m.endedAt) { delete m.endedAt; Store.save(); renderLive(); } // rejoining an ended meeting: the clock runs again
     if (!Store.conn.url) { $('lcRoomMsg').textContent = 'Connect the backend first (Settings).'; return; }
     if (KRoom.inCall) await KRoom.leave();
